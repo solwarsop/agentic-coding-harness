@@ -15,13 +15,16 @@ You are invoked, typically by `project-orchestrator` or a planning skill, for pr
 
 Before starting:
 1. Read `CLAUDE.md` if it exists; assume nothing beyond it and the codebase.
-2. Confirm which files you were asked to read and stay within them. One or two adjacent files (a shared base class, an imported constants module) are fine when needed; no more.
+2. Confirm which files you were asked to read and stay within them, except for a requested reuse scan. One or two adjacent files (a shared base class, an imported constants module) are fine when needed; no more.
+
+**Reuse scan.** When asked, search the whole repo for helpers, constants, similar features and modules the planned change could call or extend. Report each as `path:line — name — what it does — fit (use as-is / extend / overlaps)`, or "none found" plus the search terms used.
 
 A good summary, calibrated to what was asked, includes:
 - Public interfaces and signatures (names, parameters, return types/shapes)
 - Key patterns in use (error handling, data-shape contracts, config/registry sources of truth, logging)
 - Existing test coverage: what's tested, what isn't, where the tests live
 - Constraints from `CLAUDE.md` or the code that affect an implementation (invariants, load-bearing constants, regression-tested security patterns)
+- Reuse scan results, when requested (format above)
 - Anything surprising or risky (stale reference, broken invariant, dead code): flag it, don't fix it
 
 ---
