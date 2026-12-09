@@ -42,6 +42,7 @@ check "$skill" \
   '  - [ ] 6. Deviation: <one-line label>' \
   '~~...~~' \
   'Pass | Scope | Verdict | Blocking | Fix-in-PR | Follow-up | Fixed' \
+  'short plain-text label of at most 30 characters' \
   '../../scripts/tick-progress.sh <owner/repo> <id> <n>' \
   '../../scripts/tick-progress.sh --set-body {owner}/{repo} <id> /tmp/<task>/progress_body.md' \
   '../../scripts/tick-progress.sh --body {owner}/{repo} <id>' \
@@ -78,6 +79,9 @@ check "$skill" \
   '`priority: low` (0e8a16)' \
   '`effort: small` (c2e0c6)' '`effort: medium` (fef2c0)' \
   '`effort: large` (f9d0c4)' \
+  '../../scripts/issue-meta.sh sub-issues-list <owner>/<repo> <parent>' \
+  '../../scripts/issue-meta.sh sub-issue-add <owner>/<repo> <parent> <child>' \
+  'only when `sub-issues-list` exits 4' \
   'gh label create "<name>" --color <hex> --force' \
   'gh issue edit <n> --add-label ... --remove-label ...' \
   'gh issue edit <n> --type Bug' \
