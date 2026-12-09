@@ -28,6 +28,7 @@
       "Bash(git fetch*)",
       "Bash(git push*)",
       "Bash(git ls-remote*)",
+      "Bash(git grep*)",
       "Bash(gh pr create --draft*)",
       "Bash(gh pr comment*)",
       "Bash(gh pr view*)",

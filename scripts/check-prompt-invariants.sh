@@ -135,7 +135,14 @@ check agents/code-reviewer.md \
   '### Already confirmed clean' \
   'n/a — pass 1' \
   '**Type:** Bug|Task · **Priority:** High|Medium|Low · **Effort:** Small|Medium|Large' \
-  'Correctness`, `Security`, `Style`, `Tests`, `Domain invariant`, `Mechanical (lint)`, `Mechanical (typecheck)`'
+  'Correctness`, `Security`, `Style`, `Tests`, `Domain invariant`, `Mechanical (lint)`, `Mechanical (typecheck)`' \
+  '### 7. Reuse and redundancy' '### Reuse and redundancy' 'Redundancy' \
+  'seven confirmation sections'
+
+check agents/senior-engineer.md 'Reuse before writing'
+check agents/junior-engineer.md 'Reuse scan'
+check agents/project-orchestrator.md 'Existing Code & Reuse' 'Alternative Plan'
+check "$skill" 'Existing Code & Reuse' 'Alternative Plan'
 
 check agents/project-orchestrator.md \
   '## 📋 Project Orchestrator — Plan Mode' \
