@@ -128,6 +128,29 @@ For enterprise Google Cloud setups without static API keys, authenticate with `g
             "@custom-agent-plan Use the custom-agent-plan skill for requests that change code; answer questions and reviews directly. Request: ${PROMPT}"
 ```
 
+### Option C: Provider-Agnostic Execution (`model-agnostic` profile)
+
+When using OpenCode with models from other providers (Anthropic, OpenAI, local Ollama, etc.) or when you want all subagents to inherit the session model selected at runtime, build or distribute `.opencode` using `--opencode-profile model-agnostic`:
+
+```bash
+python3 scripts/build-harness.py --opencode-profile model-agnostic
+```
+
+In the resulting `opencode.jsonc`, per-agent `model` assignments are omitted. In CI, pass `--model <provider>/<model>` directly to `opencode run`:
+
+```yaml
+      - name: Run OpenCode with Custom / Inherited Model
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GITHUB_ACTIONS: "true"
+        run: |
+          PROMPT="${{ github.event.inputs.prompt || github.event.comment.body || github.event.review.body || github.event.issue.body }}"
+          opencode run --standalone --auto --archived \
+            --model anthropic/claude-sonnet-4-preview \
+            "@custom-agent-plan Use the custom-agent-plan skill for requests that change code; answer questions and reviews directly. Request: ${PROMPT}"
+```
+
 ---
 
 ## 2. Claude Code GitHub Action (`.claude` submodule)

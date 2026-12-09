@@ -54,7 +54,8 @@ hardcoding vendor model IDs:
 
 Passing `--opencode-profile model-agnostic` to `scripts/build-harness.py` omits
 per-agent `model` assignments in `opencode.jsonc` so every subagent inherits the
-active OpenCode session model (`/models` or `opencode run --model ...`).
+active OpenCode session model (`/models` or `opencode run --model ...`). This profile
+makes the OpenCode distribution completely model-agnostic and provider-neutral.
 
 ## Agent role boundaries
 
