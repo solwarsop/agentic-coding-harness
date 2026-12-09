@@ -87,7 +87,7 @@ check "$skill" \
   'gh issue edit <n> --add-label ... --remove-label ...' \
   'gh issue edit <n> --type Bug' \
   'gh pr create --draft --base <base> --title "..." --body-file /tmp/<task>/pr_body.md' \
-  'gh pr create --draft --base <base branch> --title "<task summary>" --body-file /tmp/<task>/pr_body.md' \
+  'gh pr create --draft --head <prefix>/<slug> --base <base branch> --title "<task summary>" --body-file /tmp/<task>/pr_body.md' \
   'gh pr comment <PR> --body-file <path>' \
   'gh pr edit <PR> --body-file <path>' \
   'gh pr view <PR> --json comments' \
@@ -95,7 +95,10 @@ check "$skill" \
   'fix/' 'feat/' 'chore/' 'docs/' 'test/' 'refactor/' \
   'no `claude/` prefix' \
   'git commit --allow-empty -m "<prefix>: start <task summary>"' \
-  'git push -u origin <prefix>/<slug>' \
+  'git push -u origin HEAD:<prefix>/<slug>' \
+  'git push origin HEAD:<branch>' \
+  'git switch --track -C <worktree-branch> origin/<branch>' \
+  'Never check out or create the task branch' \
   '`EnterWorktree`' \
   '`action: "remove"`' \
   '`discard_changes: true`' \
@@ -117,7 +120,7 @@ check "$skill" \
   '`action: "remove"` (never `"keep"`)'
 
 # The false hook claim and the old --body forms must stay gone.
-for bad in 'HARNESS_DIR' 'orgs/<org>/issue-fields' 'plans/`or' '--body "..."' 'gets denied too' 'same-purpose scratch file'; do
+for bad in 'HARNESS_DIR' 'orgs/<org>/issue-fields' 'plans/`or' '--body "..."' 'gets denied too' 'same-purpose scratch file' "check out the task's branch from" 'git push -u origin <prefix>/<slug>'; do
   if grep -qF -- "$bad" "$root/$skill"; then
     printf 'UNEXPECTED %s: %s\n' "$skill" "$bad"
     missing=1
@@ -184,7 +187,9 @@ check agents/junior-engineer.md 'Do NOT use it for web research (use web-researc
 check agents/code-reviewer.md 'Do NOT use for implementation work, documentation updates, or roadmap management'
 check agents/technical-writer.md 'Does NOT touch source code, tests, or plan files'
 check agents/web-researcher.md 'Do NOT use it for reading or summarizing this repo'
-check agents/senior-engineer.md 'Do NOT use it for larger web research (use web-researcher)'
+check agents/senior-engineer.md 'Do NOT use it for larger web research (use web-researcher)' \
+  'never create worktrees or create/switch branches' \
+  'git push origin HEAD:<branch>'
 
 # Frontmatter: name matches filename; tools/model/effort present.
 for f in "$root"/agents/*.md; do
