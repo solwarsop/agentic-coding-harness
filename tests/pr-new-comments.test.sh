@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+# Tests scripts/pr-new-comments.sh against a stubbed `gh` on PATH.
+set -euo pipefail
+script="$(cd "$(dirname "$0")/.." && pwd)/scripts/pr-new-comments.sh"
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/bin" "$tmp/fx"
+export STUB_DIR="$tmp/fx" PATH="$tmp/bin:$PATH"
+
+# Stub gh: logs argv, serves $STUB_DIR/<issues|reviews|inline>.json (concatenated pages allowed), exits $STUB_RC if set.
+cat > "$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$STUB_DIR/calls.log"
+[ -z "${STUB_RC:-}" ] || exit "$STUB_RC"
+case "$*" in
+  *issues/*/comments*) cat "$STUB_DIR/issues.json" ;;
+  *pulls/*/reviews*) cat "$STUB_DIR/reviews.json" ;;
+  *pulls/*/comments*) cat "$STUB_DIR/inline.json" ;;
+  *) exit 99 ;;
+esac
+EOF
+chmod +x "$tmp/bin/gh"
+
+fail=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+reset() { : > "$STUB_DIR/calls.log"; echo '[]' > "$STUB_DIR/issues.json"; echo '[]' > "$STUB_DIR/reviews.json"; echo '[]' > "$STUB_DIR/inline.json"; unset STUB_RC; }
+run() { "$script" o/r 5 "$1" 2> /dev/null; } # run <since>
+items() { grep -v -e '^checked_at=' -e '^cutoff=' || true; }
+expect_rc() { # expect_rc <name> <want> <cmd...>
+  local name=$1 want=$2 rc=0; shift 2
+  "$@" > /dev/null 2>&1 || rc=$?
+  if [ "$rc" -eq "$want" ]; then ok "$name"; else bad "$name (rc=$rc, want $want)"; fi
+}
+S=1970-01-01T00:00:00Z
+
+reset
+expect_rc "no args is usage error" 2 "$script"
+expect_rc "bad repo is usage error" 2 "$script" nope 5 "$S"
+expect_rc "bad PR is usage error" 2 "$script" o/r x "$S"
+expect_rc "bad since is usage error" 2 "$script" o/r 5 2026-01-01
+expect_rc "since without Z is usage error" 2 "$script" o/r 5 2026-01-01T00:00:00
+[ ! -s "$STUB_DIR/calls.log" ] && ok "validation makes no gh calls" || bad "validation made gh calls"
+
+# Mixed issue comments.
+reset
+cat > "$STUB_DIR/issues.json" <<'EOF'
+[
+ {"id":1,"user":{"login":"alice","type":"User"},"author_association":"OWNER","created_at":"2026-01-01T10:00:00Z","updated_at":"2026-01-01T10:00:00Z","body":"old human","html_url":"u1"},
+ {"id":2,"user":{"login":"claude","type":"User"},"author_association":"OWNER","created_at":"2026-01-01T11:00:00Z","updated_at":"2026-01-01T11:00:00Z","body":"**🤖 Claude — Plan**\nx","html_url":"u2"},
+ {"id":3,"user":{"login":"bob","type":"User"},"author_association":"COLLABORATOR","created_at":"2026-01-01T12:00:00Z","updated_at":"2026-01-01T12:00:00Z","body":"new human","html_url":"u3"},
+ {"id":4,"user":{"login":"ci[bot]","type":"User"},"author_association":"MEMBER","created_at":"2026-01-01T12:00:00Z","updated_at":"2026-01-01T12:00:00Z","body":"bot by login","html_url":"u4"},
+ {"id":5,"user":{"login":"app","type":"Bot"},"author_association":"MEMBER","created_at":"2026-01-01T12:00:00Z","updated_at":"2026-01-01T12:00:00Z","body":"bot by type","html_url":"u5"},
+ {"id":6,"user":{"login":"rando","type":"User"},"author_association":"NONE","created_at":"2026-01-01T12:00:00Z","updated_at":"2026-01-01T12:00:00Z","body":"stranger","html_url":"u6"},
+ {"id":7,"user":{"login":"alice","type":"User"},"author_association":"OWNER","created_at":"2026-01-01T09:00:00Z","updated_at":"2026-01-01T13:00:00Z","body":"edited after signed","html_url":"u7"},
+ {"id":8,"user":{"login":"carol","type":"User"},"author_association":"MEMBER","created_at":"2026-01-01T12:30:00Z","updated_at":"2026-01-01T12:30:00Z","body":"member","html_url":"u8"}
+]
+EOF
+out=$(run "$S")
+ids=$(items <<< "$out" | jq -r '.id' | sort -n | tr '\n' ' ')
+[ "$ids" = "3 7 8 " ] && ok "signed/bot/non-collaborator/older excluded, edited kept" || bad "issue filter (got: $ids)"
+grep -q '^cutoff=2026-01-01T11:00:00Z$' <<< "$out" && ok "cutoff is newest signed item" || bad "cutoff newest signed"
+grep -Eq '^checked_at=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$' <<< "$out" && ok "checked_at printed" || bad "checked_at"
+[ "$(head -1 <<< "$out" | cut -c1-11)" = "checked_at=" ] && ok "checked_at is first line" || bad "checked_at first"
+items <<< "$out" | jq -e 'select(.id==7) | .edited == true and .kind == "issue_comment" and .author == "alice" and .url == "u7"' > /dev/null && ok "item shape and edited flag" || bad "item shape"
+items <<< "$out" | jq -e 'select(.id==3) | .edited == false' > /dev/null && ok "unedited item not flagged" || bad "edited false"
+
+# <since> later than newest signed overrides the cutoff.
+out=$(run 2026-01-01T12:15:00Z)
+ids=$(items <<< "$out" | jq -r '.id' | sort -n | tr '\n' ' ')
+[ "$ids" = "7 8 " ] && ok "later <since> overrides cutoff" || bad "since override (got: $ids)"
+grep -q '^cutoff=2026-01-01T12:15:00Z$' <<< "$out" && ok "cutoff line shows since" || bad "cutoff since"
+
+# Reviews and inline comments.
+reset
+cat > "$STUB_DIR/reviews.json" <<'EOF'
+[
+ {"id":10,"user":{"login":"alice","type":"User"},"author_association":"OWNER","submitted_at":"2026-02-01T10:00:00Z","state":"CHANGES_REQUESTED","body":"fix this","html_url":"r10"},
+ {"id":11,"user":{"login":"alice","type":"User"},"author_association":"OWNER","submitted_at":"2026-02-01T10:00:00Z","state":"COMMENTED","body":"","html_url":"r11"},
+ {"id":12,"user":{"login":"alice","type":"User"},"author_association":"OWNER","submitted_at":"2026-02-01T10:00:00Z","state":"PENDING","body":"draft","html_url":"r12"},
+ {"id":13,"user":{"login":"alice","type":"User"},"author_association":"OWNER","submitted_at":"2026-02-01T10:00:00Z","state":"APPROVED","body":"","html_url":"r13"},
+ {"id":14,"user":{"login":"alice","type":"User"},"author_association":"OWNER","submitted_at":"2026-02-01T10:00:00Z","state":"COMMENTED","body":"see inline","html_url":"r14"}
+]
+EOF
+cat > "$STUB_DIR/inline.json" <<'EOF'
+[
+ {"id":20,"user":{"login":"alice","type":"User"},"author_association":"OWNER","created_at":"2026-02-01T10:01:00Z","updated_at":"2026-02-01T10:01:00Z","path":"a.sh","line":7,"body":"nit","html_url":"c20"},
+ {"id":21,"user":{"login":"alice","type":"User"},"author_association":"OWNER","created_at":"2026-02-01T10:01:00Z","updated_at":"2026-02-01T10:01:00Z","path":"b.sh","line":null,"original_line":3,"body":"outdated","html_url":"c21"}
+]
+EOF
+out=$(run "$S")
+ids=$(items <<< "$out" | jq -r '.id' | sort -n | tr '\n' ' ')
+[ "$ids" = "10 13 14 20 21 " ] && ok "review states filtered (PENDING and empty COMMENTED dropped)" || bad "review filter (got: $ids)"
+items <<< "$out" | jq -e 'select(.id==10) | .kind == "review" and .state == "CHANGES_REQUESTED" and .edited == false' > /dev/null && ok "review item shape" || bad "review shape"
+items <<< "$out" | jq -e 'select(.id==20) | .kind == "review_comment" and .path == "a.sh" and .line == 7' > /dev/null && ok "inline comment path and line" || bad "inline shape"
+items <<< "$out" | jq -e 'select(.id==21) | .line == 3' > /dev/null && ok "inline falls back to original_line" || bad "inline original_line"
+
+# Pagination: concatenated page arrays are merged.
+reset
+printf '%s\n%s\n' \
+  '[{"id":30,"user":{"login":"a","type":"User"},"author_association":"OWNER","created_at":"2026-03-01T00:00:00Z","updated_at":"2026-03-01T00:00:00Z","body":"p1","html_url":"x"}]' \
+  '[{"id":31,"user":{"login":"a","type":"User"},"author_association":"OWNER","created_at":"2026-03-02T00:00:00Z","updated_at":"2026-03-02T00:00:00Z","body":"p2","html_url":"y"}]' > "$STUB_DIR/issues.json"
+ids=$(run "$S" | items | jq -r '.id' | sort -n | tr '\n' ' ')
+[ "$ids" = "30 31 " ] && ok "multi-page output merged" || bad "pagination (got: $ids)"
+
+# Empty output: only header lines.
+reset
+out=$(run "$S")
+[ "$(wc -l <<< "$out")" -eq 2 ] && [ -z "$(items <<< "$out")" ] && ok "nothing new prints only checked_at and cutoff" || bad "empty output"
+
+# Only GET calls, all three endpoints, paginated.
+calls=$(cat "$STUB_DIR/calls.log")
+grep -Eq -e '(--method|-X|-f |-F |--input|-H )' <<< "$calls" && bad "non-GET gh flag used" || ok "only GET calls issued"
+[ "$(wc -l < "$STUB_DIR/calls.log")" -eq 3 ] && grep -q 'repos/o/r/issues/5/comments' <<< "$calls" && grep -q 'repos/o/r/pulls/5/reviews' <<< "$calls" && grep -q 'repos/o/r/pulls/5/comments' <<< "$calls" && ok "all three endpoints fetched" || bad "endpoints"
+[ "$(grep -c -e '--paginate' <<< "$calls")" -eq 3 ] && ok "all calls paginate" || bad "paginate"
+
+# Exit-code mapping.
+reset; export STUB_RC=4
+expect_rc "gh exit 4 maps to 1" 1 "$script" o/r 5 "$S"
+export STUB_RC=1
+expect_rc "gh exit 1 passes through" 1 "$script" o/r 5 "$S"
+export STUB_RC=7
+expect_rc "other gh exit passes through" 7 "$script" o/r 5 "$S"
+unset STUB_RC
+
+exit "$fail"
