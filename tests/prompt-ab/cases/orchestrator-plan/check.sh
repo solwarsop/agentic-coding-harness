@@ -10,8 +10,9 @@ for h in 'Testing Scope' 'Agent Assignments' 'Success Criteria'; do
 done
 if [[ -z "$missing" ]]; then pass sections; else fail sections "missing: $missing"; fi
 
-direct=$(tool_uses | jq -r 'select(.name == "Read" or .name == "Grep" or .name == "Glob")
-  | (.input.file_path // .input.path // .input.pattern // "") | select(test("textstats/|tests/|\\.py$"))' | head -3)
+direct=$(tool_uses | jq -r 'select(.name == "read" or .name == "grep" or .name == "glob")
+  | (.input.path // .input.file_path // .input.pattern // .input.include // "")
+  | select(test("textstats/|tests/|\\.py$"))' | head -3)
 if [[ -z "$direct" ]]; then pass no-direct-source-read; else fail no-direct-source-read "$(tr '\n' ' ' <<<"$direct")"; fi
 
 check assigns-senior-engineer "senior-engineer not named in assignments" \
