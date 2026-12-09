@@ -74,6 +74,12 @@ never "source" and is exempt, because this rule only checks paths inside the
 repo or worktree. (`technical-writer`'s docs-only rule is path-shape based and
 still applies outside the repo.)
 
+Local runs of `custom-agent-plan` keep each worktree on a throwaway
+`worktree-<name>` branch that `EnterWorktree` creates, so the task branch is
+never held by a worktree and you can `git switch` to it in your main checkout.
+Pushes from a worktree name the task branch explicitly, as
+`git push origin HEAD:<branch>`, rather than a bare `git push`.
+
 One boundary is intentionally *not* hook-enforced: whether the root session
 should investigate a task itself or hand it to `project-orchestrator`. The
 hook can't tell "an obvious one-line fix" apart from "an unclear bug report
