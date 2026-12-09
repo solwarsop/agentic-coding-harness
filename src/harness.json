@@ -1,0 +1,233 @@
+{
+  "colors": {
+    "pink": "#ec4899",
+    "blue": "#3b82f6",
+    "cyan": "#06b6d4",
+    "orange": "#f97316",
+    "green": "#22c55e"
+  },
+  "profiles": {
+    "claude-anthropic": {
+      "target": "claude",
+      "tiers": {
+        "reasoning": { "model": "opus", "effort": "high" },
+        "coding": { "model": "sonnet", "effort": "low" },
+        "fast": { "model": "haiku", "effort": "low" }
+      }
+    },
+    "gemini-api": {
+      "target": "opencode",
+      "default_model": "google/gemini-pro-latest",
+      "tiers": {
+        "reasoning": "google/gemini-pro-latest#high",
+        "coding": "google/gemini-pro-latest#low",
+        "fast": "google/gemini-flash-latest#low"
+      },
+      "providers": {
+        "google": {
+          "models": {
+            "gemini-pro-latest": {
+              "variants": [
+                { "id": "low", "settings": { "thinkingLevel": "low", "thinkingSummaries": "auto" } },
+                { "id": "medium", "settings": { "thinkingLevel": "medium", "thinkingSummaries": "auto" } },
+                { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } }
+              ]
+            },
+            "gemini-flash-latest": {
+              "variants": [
+                { "id": "low", "settings": { "thinkingLevel": "low", "thinkingSummaries": "auto" } },
+                { "id": "medium", "settings": { "thinkingLevel": "medium", "thinkingSummaries": "auto" } },
+                { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "gemini-vertex": {
+      "target": "opencode",
+      "default_model": "google-vertex/gemini-3.1-pro-preview",
+      "tiers": {
+        "reasoning": "google-vertex/gemini-3.1-pro-preview#high",
+        "coding": "google-vertex/gemini-3.1-pro-preview#low",
+        "fast": "google-vertex/gemini-3-flash-preview#low"
+      },
+      "providers": {
+        "google-vertex": {
+          "models": {
+            "gemini-3.1-pro-preview": {
+              "variants": [
+                { "id": "low", "settings": { "thinkingLevel": "low", "thinkingSummaries": "auto" } },
+                { "id": "medium", "settings": { "thinkingLevel": "medium", "thinkingSummaries": "auto" } },
+                { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } }
+              ]
+            },
+            "gemini-3-flash-preview": {
+              "variants": [
+                { "id": "low", "settings": { "thinkingLevel": "low", "thinkingSummaries": "auto" } },
+                { "id": "medium", "settings": { "thinkingLevel": "medium", "thinkingSummaries": "auto" } },
+                { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "model-agnostic": {
+      "target": "opencode",
+      "tiers": {}
+    }
+  },
+  "path_classes": {
+    "docs": {
+      "directories": ["docs"],
+      "basenames": ["README.md"],
+      "exclude_directories": ["plans"]
+    },
+    "plans": {
+      "directories": ["plans"],
+      "basenames": ["CLAUDE.md", "AGENTS.md"]
+    },
+    "markdown": {
+      "extensions": [".md"]
+    },
+    "scratch": {
+      "prefixes": ["/tmp/", "/private/tmp/"],
+      "include_tmpdir": true
+    }
+  },
+  "shell": {
+    "allow": [
+      "git status*",
+      "git diff*",
+      "git log*",
+      "git branch --show-current*",
+      "git branch --list*",
+      "git branch --set-upstream-to*",
+      "git rev-parse*",
+      "git rev-list*",
+      "git remote show*",
+      "git checkout*",
+      "git switch*",
+      "git add*",
+      "git commit*",
+      "git fetch*",
+      "git push*",
+      "git ls-remote*",
+      "git worktree list*",
+      "git worktree remove*",
+      "gh repo view*",
+      "gh pr create --draft*",
+      "gh pr comment*",
+      "gh pr edit*",
+      "gh pr view*",
+      "gh pr list*",
+      "gh issue list*",
+      "gh issue view*",
+      "gh issue create*",
+      "gh issue edit*",
+      "gh project item-add *",
+      "gh project item-edit *",
+      "gh label create*",
+      "mkdir -p /tmp/*",
+      "cat > /tmp/*",
+      "wc -l*",
+      "../../scripts/tick-progress.sh *",
+      "{{HARNESS_DIR}}/scripts/tick-progress.sh *",
+      "../../scripts/issue-meta.sh *",
+      "{{HARNESS_DIR}}/scripts/issue-meta.sh *",
+      "../../scripts/delete-pushed-branch.sh *",
+      "{{HARNESS_DIR}}/scripts/delete-pushed-branch.sh *",
+      "../../scripts/pr-new-comments.sh *",
+      "{{HARNESS_DIR}}/scripts/pr-new-comments.sh *",
+      "scripts/*",
+      "bash scripts/*",
+      "bash tests/*",
+      "opencode *",
+      "ruff*",
+      "pytest*",
+      "pyright*",
+      "python*"
+    ],
+    "deny": [
+      "git push --force*",
+      "git push * --force*",
+      "git push -f*",
+      "git push * -f*",
+      "git push --delete*",
+      "git push * --delete*",
+      "git push * :**",
+      "git push -d*",
+      "git push * -d",
+      "git push * -d *",
+      "git reset --hard*",
+      "git clean*",
+      "git branch -D*",
+      "git worktree remove*--f*",
+      "git worktree remove* -f*",
+      "gh pr merge*",
+      "gh pr ready*",
+      "gh repo delete*",
+      "gh api -X POST*",
+      "gh api -X PUT*",
+      "gh api -X DELETE*",
+      "gh api -X PATCH*",
+      "gh api * -X POST*",
+      "gh api * -X PUT*",
+      "gh api * -X DELETE*",
+      "gh api * -X PATCH*",
+      "gh api --method PUT*",
+      "gh api --method DELETE*",
+      "gh api * --method PUT*",
+      "gh api * --method DELETE*",
+      "rm -rf*",
+      "rm -fr*",
+      "gcloud * delete*",
+      "gcloud run deploy*",
+      "gcloud iam*"
+    ]
+  },
+  "shell_guards": {
+    "mutating_substrings": [
+      "git commit",
+      "git add",
+      "git push",
+      "git reset",
+      "git clean",
+      "git apply",
+      "sed -i",
+      "perl -i",
+      "tee "
+    ],
+    "mutating_tokens": [
+      "rm",
+      "mv",
+      "cp",
+      "touch",
+      "mkdir",
+      "rmdir",
+      "chmod",
+      "chown",
+      "truncate"
+    ],
+    "source_read_commands": [
+      "cat",
+      "head",
+      "tail",
+      "less",
+      "more",
+      "bat",
+      "nl",
+      "grep",
+      "egrep",
+      "fgrep",
+      "rg",
+      "sed",
+      "awk"
+    ]
+  },
+  "worktree_coordinator": {
+    "allow_write_classes": ["docs", "plans"],
+    "deny_message": "This session is coordinating a worktree-based task (e.g. custom-agent-plan) — dispatch project-orchestrator/senior-engineer to edit source instead of editing directly from the root session. A scratch file outside the worktree (e.g. under /tmp, for staging a gh --body-file) is unaffected by this rule."
+  }
+}
