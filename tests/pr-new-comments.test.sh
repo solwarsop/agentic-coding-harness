@@ -70,6 +70,35 @@ ids=$(items <<< "$out" | jq -r '.id' | sort -n | tr '\n' ' ')
 [ "$ids" = "7 8 " ] && ok "later <since> overrides cutoff" || bad "since override (got: $ids)"
 grep -q '^cutoff=2026-01-01T12:15:00Z$' <<< "$out" && ok "cutoff line shows since" || bad "cutoff since"
 
+# Canonical **🤖 Agent — signature alone and mixed with legacy **🤖 Claude — signature.
+reset
+cat > "$STUB_DIR/issues.json" <<'EOF'
+[
+ {"id":41,"user":{"login":"alice","type":"User"},"author_association":"OWNER","created_at":"2026-01-02T10:00:00Z","updated_at":"2026-01-02T10:00:00Z","body":"**🤖 Agent — Plan**\nx","html_url":"u41"},
+ {"id":42,"user":{"login":"bob","type":"User"},"author_association":"COLLABORATOR","created_at":"2026-01-02T10:30:00Z","updated_at":"2026-01-02T10:30:00Z","body":"human between signatures","html_url":"u42"},
+ {"id":43,"user":{"login":"claude","type":"User"},"author_association":"OWNER","created_at":"2026-01-02T11:00:00Z","updated_at":"2026-01-02T11:00:00Z","body":"**🤖 Claude — Plan Update**\ny","html_url":"u43"},
+ {"id":44,"user":{"login":"carol","type":"User"},"author_association":"MEMBER","created_at":"2026-01-02T11:30:00Z","updated_at":"2026-01-02T11:30:00Z","body":"human before newest agent sig","html_url":"u44"},
+ {"id":45,"user":{"login":"agent","type":"User"},"author_association":"OWNER","created_at":"2026-01-02T12:00:00Z","updated_at":"2026-01-02T12:00:00Z","body":"**🤖 Agent — Progress**\nz","html_url":"u45"},
+ {"id":46,"user":{"login":"bob","type":"User"},"author_association":"COLLABORATOR","created_at":"2026-01-02T12:30:00Z","updated_at":"2026-01-02T12:30:00Z","body":"newest human reply","html_url":"u46"}
+]
+EOF
+out=$(run "$S")
+ids=$(items <<< "$out" | jq -r '.id' | sort -n | tr '\n' ' ')
+[ "$ids" = "46 " ] && ok "mixed Agent/Claude signatures both excluded and newest sets cutoff" || bad "mixed signatures (got: $ids)"
+grep -q '^cutoff=2026-01-02T12:00:00Z$' <<< "$out" && ok "cutoff uses newest across Agent and Claude prefixes" || bad "mixed cutoff"
+
+reset
+cat > "$STUB_DIR/issues.json" <<'EOF'
+[
+ {"id":51,"user":{"login":"alice","type":"User"},"author_association":"OWNER","created_at":"2026-01-03T09:00:00Z","updated_at":"2026-01-03T09:00:00Z","body":"before agent sig","html_url":"u51"},
+ {"id":52,"user":{"login":"agent","type":"User"},"author_association":"OWNER","created_at":"2026-01-03T10:00:00Z","updated_at":"2026-01-03T10:00:00Z","body":"**🤖 Agent — Decision Needed**\nq","html_url":"u52"},
+ {"id":53,"user":{"login":"alice","type":"User"},"author_association":"OWNER","created_at":"2026-01-03T10:05:00Z","updated_at":"2026-01-03T10:05:00Z","body":"Option B","html_url":"u53"}
+]
+EOF
+out=$(run "$S")
+ids=$(items <<< "$out" | jq -r '.id' | sort -n | tr '\n' ' ')
+[ "$ids" = "53 " ] && grep -q '^cutoff=2026-01-03T10:00:00Z$' <<< "$out" && ok "Agent-only thread cutoff and exclusion" || bad "Agent-only thread (got: $ids)"
+
 # Reviews and inline comments.
 reset
 cat > "$STUB_DIR/reviews.json" <<'EOF'
