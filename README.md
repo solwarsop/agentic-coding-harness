@@ -1,185 +1,176 @@
 # Sol's Agentic Coding Harness
 
-Project-agnostic Claude Code configuration—custom agents, skills, and
-settings—meant to be reused across multiple projects rather than
-copy-pasted into each one.
+Model- and harness-agnostic agentic coding configuration—custom subagents, the
+`custom-agent-plan` planning/review skill, technical role-boundary enforcement,
+and helper scripts—compiled deterministically from a single canonical source
+(`src/`) into **both** native harness formats:
 
-This repo is designed to be added as a **git submodule at `.claude`** in a
-host repository, so Claude Code picks it up automatically as that project's
-configuration.
+1. **OpenCode V2 (`.opencode/`)** — first-class support for **Google Gemini**
+   (`gemini-api` via Google AI Studio / Gemini API, `gemini-vertex` via Vertex AI
+   ADC / Workload Identity Federation) as well as a `model-agnostic` profile that
+   inherits whichever model is selected in OpenCode.
+2. **Claude Code (`.claude/`)** — full backward compatibility with Anthropic's
+   Claude Code CLI and `anthropics/claude-code-action@v1`.
 
-## Layout
+Host repositories mount whichever target they use (or both) as a standard git
+submodule from the automated `dist/opencode` or `dist/claude` distribution
+branches—no build step required in consuming repos.
 
-- `agents/` — custom subagent definitions
-- `skills/` — custom skills
-- `hooks/` — hook scripts wired up in `settings.json`
-- `scripts/` — helper scripts, mostly invoked by skills (e.g. `tick-progress.sh` ticks
-  plan sub-steps in `custom-agent-plan`'s Progress PR comment; `issue-meta.sh`
-  reads and writes issue types and native issue fields for `custom-agent-plan`'s
-  issue classification (`fields-list` resolves field IDs via GraphQL, so org- and
-  user-owned repos both work), and lists and links sub-issues
-  (`sub-issues-list`, `sub-issue-add`); `lib-gh-helpers.sh` is the shared helper library
-  `issue-meta.sh`, `tick-progress.sh` and `pr-new-comments.sh` source, not run
-  directly; `check-prompt-invariants.sh` is a maintainer
-  check that the load-bearing literals in the agent and skill prompts are still
-  present, to run after editing any prompt file; `prompt-ab-test.sh` is a
-  maintainer A/B regression test that runs each agent and the
-  `custom-agent-plan` skill with prompts from two git refs on a fixture project
-  and reports per-check regressions; `delete-pushed-branch.sh` force-deletes a
-  local branch only if its tip is reachable from an `origin` branch, used by
-  `custom-agent-plan`'s worktree fallback, and never touches the remote;
-  `pr-new-comments.sh` is a read-only (GET-only) lister of human PR comments,
-  reviews and inline comments newer than a cutoff, needs `jq`, and is the
-  pre-post check `custom-agent-plan` runs before each PR post)
-- `tests/prompt-ab/` — fixture project, per-case definitions, the offline `gh`
-  stub, and a gitignored results folder for `scripts/prompt-ab-test.sh`
-- `tests/delete-pushed-branch.test.sh` — test for `scripts/delete-pushed-branch.sh`
-- `tests/pr-new-comments.test.sh` — test for `scripts/pr-new-comments.sh`, run
-  against a stubbed `gh` on `PATH`
-- `docs/` — `docs/github-action.md`: running the harness under the Claude GitHub Action
-- `settings.json` — shared Claude Code settings
+## Architecture & Layout
+
+```text
+src/
+├── harness.json                         # Model tiers, profiles, colors, shell rules, path classes
+├── agents/*.md                          # Vendor-neutral agent prompts + capability frontmatter
+├── skills/custom-agent-plan/SKILL.md    # Canonical workflow with {{> partial}} slots
+├── partials/{claude,opencode}/*.md      # Runtime-specific blocks (worktrees, subagent dispatch, CI)
+└── runtime/
+    ├── claude/enforce-agent-boundaries.sh       # Claude PreToolUse jq hook
+    └── opencode/enforce-boundaries/{index,evaluator}.ts  # OpenCode V2 @opencode/plugin
+scripts/
+├── build-harness.py                     # Deterministic compiler (Python 3 stdlib only, zero pip deps)
+├── check-prompt-invariants.sh           # Multi-target prompt invariant & cross-target leak checker
+├── prompt-ab-test.sh                    # Dual-runner (--runner opencode|claude) A/B evaluation suite
+├── tick-progress.sh                     # Shared runtime script (copied into both dist targets)
+├── issue-meta.sh                        # Shared runtime script (Issue Types, native fields, sub-issues)
+├── pr-new-comments.sh                   # Shared runtime script (GET-only human PR comment pre-post check)
+├── delete-pushed-branch.sh              # Shared runtime script (safe local worktree branch cleanup)
+└── lib-gh-helpers.sh                    # Shared runtime helper library
+dist/                                    # Gitignored locally; published by CI to dist/* branches
+├── claude/                              # Symlinked at ./.claude for local testing
+└── opencode/                            # Symlinked at ./.opencode for local testing
+```
+
+### Model Tiers & Profiles (`src/harness.json`)
+
+Agents declare an abstract `tier` (`reasoning`, `coding`, or `fast`) rather than
+hardcoding vendor model IDs:
+
+| Tier | Agents | `gemini-api` (default OpenCode) | `gemini-vertex` (Vertex AI) | `claude-anthropic` (Claude) |
+|---|---|---|---|---|
+| `reasoning` | `project-orchestrator`, `code-reviewer` | `google/gemini-pro-latest#high` | `google-vertex/gemini-3.1-pro-preview#high` | `opus` (`effort: high`) |
+| `coding` | `senior-engineer` | `google/gemini-pro-latest#low` | `google-vertex/gemini-3.1-pro-preview#low` | `sonnet` (`effort: low`) |
+| `fast` | `junior-engineer`, `technical-writer`, `web-researcher` | `google/gemini-flash-latest#low` | `google-vertex/gemini-3-flash-preview#low` | `haiku` (`effort: low`) |
+
+Passing `--opencode-profile model-agnostic` to `scripts/build-harness.py` omits
+per-agent `model` assignments in `opencode.jsonc` so every subagent inherits the
+active OpenCode session model (`/models` or `opencode run --model ...`).
 
 ## Agent role boundaries
 
-The file-scope rules stated in each `agents/*.md` (e.g. `project-orchestrator`
+The file- and tool-scope rules stated in `src/agents/*.md` (`project-orchestrator`
 never reads or writes source directly, `technical-writer` only touches docs,
-`senior-engineer` never touches docs/plans, `junior-engineer` never writes
-anything at all) are enforced technically, not just by prompt text:
-`settings.json` wires a `PreToolUse` hook to
-`hooks/enforce-agent-boundaries.sh`, which reads each tool call's
-`agent_type`/`agent_id` and denies calls outside an agent's declared scope.
-Scope is matched on path shape rather than on top-level directories alone, so
-nested documentation is classified like its top-level counterpart: `docs/` and
-`plans/` match at any depth, and a `README.md`/`CLAUDE.md` in a subdirectory
-(e.g. `pipelines/README.md`) counts as documentation/plan just as the root one
-does. `project-orchestrator` may read any Markdown file — Markdown is
-documentation, not source — plus non-Markdown assets under `docs/` or `plans/`;
-everything else still has to come back as a `junior-engineer` summary.
+`senior-engineer` never touches docs/plans, `junior-engineer` and `code-reviewer`
+are strictly read-only, `web-researcher` has zero repo/shell access) are enforced
+technically in **both** targets from a single generated `boundaries.json`:
 
-`web-researcher` is the one agent with no repo access at all: the hook denies
-it `Edit`, `Write`, `NotebookEdit`, `Read`, and `Bash`, leaving only its web
-tools (`WebFetch`, `WebSearch`). `project-orchestrator` has no web tools, so
-external facts it needs are dispatched to `web-researcher`. `senior-engineer`
-keeps `WebFetch`/`WebSearch` for quick documentation lookups only; larger
-research goes to `web-researcher`. Web tool access is set by each agent's
-`tools` list, not by the hook.
+- **OpenCode V2 (`dist/opencode/`):** Enforced both declaratively via per-agent
+  `permissions` (`read`, `edit`, `webfetch`, `websearch`, `subagent`, `shell`) +
+  top-level `policies` (`tool.use` hard-denies) in `opencode.jsonc`, and
+  dynamically via `plugins/enforce-boundaries/index.ts` (`ctx.permission.hook("evaluate")`
+  and `ctx.tool.hook("execute.before")`), including shell-bypass guards and the
+  `.opencode/worktrees/` primary-session coordinator guard.
+- **Claude Code (`dist/claude/`):** Enforced via `tools:` frontmatter and the
+  `PreToolUse` hook `hooks/enforce-agent-boundaries.sh` reading
+  `hooks/boundaries.json`, including the `.claude/worktrees/` root-session
+  coordinator guard.
 
-The same hook also denies a root/coordinating session from editing source
-directly while it's working inside a `.claude/worktrees/` checkout (i.e.
-mid-flight on a worktree-owning skill like `custom-agent-plan`) — a root
-session working in the normal repo path is unaffected. This restriction only
-applies to paths inside the repo/worktree itself: a scratch file written
-outside it (e.g. under `/tmp`, to stage a `gh ... --body-file` argument) is
-never "source" and is exempt, because this rule only checks paths inside the
-repo or worktree. (`technical-writer`'s docs-only rule is path-shape based and
-still applies outside the repo.)
-
-One boundary is intentionally *not* hook-enforced: whether the root session
-should investigate a task itself or hand it to `project-orchestrator`. The
-hook can't tell "an obvious one-line fix" apart from "an unclear bug report
-that needs the source read and traced before a fix is even known" — that
-call is left to the prompt guidance in `agents/project-orchestrator.md`'s
-Scope rule and description examples. In short: skip the orchestrator only
-when the right change is already obvious without digging into the code;
-otherwise, diagnosis is the orchestrator's job (via `junior-engineer`), not
-something to do directly first and hand off only once the answer is already
-known.
+Scope is matched on path shape at any depth: `docs/` and `plans/` match nested
+subdirectories (`services/api/docs/`), and `README.md`, `AGENTS.md`, and
+`CLAUDE.md` match at any depth (`plans/README.md` belongs to `plans/`, not
+`docs/`). Scratch files under `/tmp` (or `$TMPDIR`) are exempt from in-repo
+source restrictions so staging `gh ... --body-file` payloads works cleanly.
 
 ## Adding this repo as a submodule
 
-From the root of the repository you want Claude Code to use this
-configuration in ("the main repo"):
+CI publishes root-flattened compiled trees to `dist/opencode` and `dist/claude`
+on every push to `main`.
+
+### For OpenCode + Gemini projects
 
 ```bash
-git submodule add https://github.com/solwarsop/agentic-coding-harness.git .claude
+git submodule add -b dist/opencode https://github.com/solwarsop/agentic-coding-harness.git .opencode
+git commit -m "Add agentic-coding-harness as .opencode submodule"
+```
+
+OpenCode automatically discovers `.opencode/opencode.jsonc`,
+`.opencode/agents/`, `.opencode/skills/`, and `.opencode/plugins/`. Worktrees
+created via `tools.opencode.worktree_create` are placed under
+`.opencode/worktrees/<name>`, so `../../scripts/<script>` resolves identically to
+Claude Code.
+
+### For Claude Code projects
+
+```bash
+git submodule add -b dist/claude https://github.com/solwarsop/agentic-coding-harness.git .claude
 git commit -m "Add agentic-coding-harness as .claude submodule"
 ```
 
-Claude Code reads `.claude/agents/`, `.claude/skills/`, and
-`.claude/settings.json` from the project root, so once the submodule is in
-place its agents, skills, and settings apply automatically — no further
-setup needed. Skills call the scripts in `scripts/` by relative path
-(`.claude/scripts/...` from the project root, `../../scripts/...` from a
-`.claude/worktrees/<name>` worktree). See "Helper script paths" in
-`skills/custom-agent-plan/SKILL.md` for the full rules.
+### Cloning & updating a host repo
 
-## Cloning a main repo that already uses this submodule
-
-Submodules are not checked out by a plain `git clone`. Either clone with:
+Clone with submodules:
 
 ```bash
 git clone --recurse-submodules <main-repo-url>
-```
-
-or, if you already cloned without that flag:
-
-```bash
+# or after cloning:
 git submodule update --init --recursive
 ```
 
-## Updating the submodule
-
-To pull in the latest changes from this repo into a main repo that
-references it:
+Pull the latest published target branch into a host repo (for `.opencode` or
+`.claude`):
 
 ```bash
-cd .claude
-git pull origin main
-cd ..
-git add .claude
-git commit -m "Update .claude submodule"
+git submodule update --remote .opencode
+git add .opencode
+git commit -m "Update .opencode submodule"
 ```
 
-## Making changes to this configuration
+## Developing & building locally
 
-Since `.claude` is a submodule, edits made inside it are commits against
-*this* repository, not the main repo. Commit and push from within `.claude`
-as usual, then commit the resulting submodule pointer update in the main
-repo (as shown above).
+Edit files in `src/` and `scripts/`, then compile both targets into `dist/`
+(symlinked locally by `.opencode -> dist/opencode` and `.claude -> dist/claude`):
 
-## Testing prompt changes
+```bash
+python3 scripts/build-harness.py
+# Or select an explicit OpenCode profile:
+python3 scripts/build-harness.py --opencode-profile gemini-vertex
+python3 scripts/build-harness.py --opencode-profile model-agnostic
 
-After editing anything under `agents/` or `skills/`, run the maintainer A/B
-test. It runs each case in `tests/prompt-ab/cases/` against two prompt sets
-(the `--before` and `--after` refs, or `WORKTREE` for the working-tree files)
-on a fixture project, several times each, and reports the pass rate of each
-check for both sides:
+# Verify dist/ is up to date, check prompt invariants, and run unit tests:
+python3 scripts/build-harness.py --check
+bash scripts/check-prompt-invariants.sh
+bash tests/pr-new-comments.test.sh
+bash tests/delete-pushed-branch.test.sh
+bash tests/enforce-boundaries.test.sh
+```
+
+## Dual-runner A/B prompt testing (`scripts/prompt-ab-test.sh`)
+
+After editing `src/agents/`, `src/skills/`, or `src/partials/`, run the
+8-case behavioural suite under OpenCode (Gemini), Claude Code, or directly
+comparing Gemini on OpenCode against a Claude baseline:
 
 ```bash
 scripts/prompt-ab-test.sh list
-scripts/prompt-ab-test.sh run --before origin/main --after HEAD --runs 3
-scripts/prompt-ab-test.sh report --before origin/main --after HEAD
+
+# Run all 8 cases on OpenCode + Gemini (default profile: gemini-api):
+scripts/prompt-ab-test.sh run --runner opencode --before WORKTREE --after WORKTREE --runs 3
+
+# Compare current OpenCode + Gemini directly against pre-migration Claude baseline:
+scripts/prompt-ab-test.sh run \
+  --before origin/main --before-runner claude \
+  --after WORKTREE --after-runner opencode \
+  --runs 3
+
+# Rebuild the report from saved scores:
+scripts/prompt-ab-test.sh report \
+  --before origin/main --before-runner claude \
+  --after WORKTREE --after-runner opencode
 ```
 
-`run` executes the sessions and then prints the report; `report` only rebuilds
-it from saved scores. Use `--before origin/main` when local `main` may differ
-from the remote. `--cases a,b` limits the cases, and `--dry-run` shows what is
-done and what is still to run.
-
-Every session calls the real `claude -p` and is billed as model usage. Runs
-are resumable: rerunning the same command tops each side up to `--runs` and
-skips runs that already have a score. If a usage or rate limit pauses the test,
-the script exits with code 3; rerun the same command later to resume. A
-timeout (`PROMPT_AB_TIMEOUT`, default 1200 seconds) or another error result is
-scored as reported, with any check the checker could not evaluate counted as
-failed, and listed under Errors in the report. A run whose setup or check
-script fails is not scored at all.
-
-Results are written under `--out` (default `tests/prompt-ab/results/`, which is
-gitignored, so nothing a run writes there gets committed). Scores live
-under `<out>/<case>/<hash>/`, where `<hash>` covers the prompt files
-(`agents/*.md` and `skills/**`). Rerunning with the same `--out` resumes. To
-resume from a later session or another checkout, point `--out` at a directory
-that persists. Each score also records a `case_hash` of the test definition
-(case files, fixture, `lib.sh` and the `gh` stub). A score with a different
-`case_hash` is moved aside to a `stale-<timestamp>/` folder inside its run
-folder and ignored, so changed tests never mix with old scores.
-
-A check is flagged `REGRESSION` when it passes in at least two thirds of the
-before runs and fails in at least two thirds of the after runs. `IMPROVEMENT`
-is the reverse.
-
-Sessions run in a scratch copy of the fixture under `$TMPDIR`, each with its
-own `--allowedTools` list. The `gh` stub comes first on `PATH`, `GH_CONFIG_DIR`
-is empty and GitHub tokens are unset, so sessions get no GitHub credentials and
-`gh` answers offline.
+Runs are resumable (`score.json` files with a matching `case_hash` are skipped),
+pause cleanly with exit code `3` on Gemini (`RESOURCE_EXHAUSTED` / `429`) or
+Claude usage limits, normalize transcripts from both harnesses into
+`raw/tool-calls.jsonl` and `raw/session.json`, and isolate GitHub calls offline
+via `tests/prompt-ab/gh-stub/gh`. See `docs/github-action.md` for running either
+target in GitHub Actions.
