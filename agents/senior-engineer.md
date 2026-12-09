@@ -26,6 +26,7 @@ After completing:
 2. Run `ruff format .` (or the project's formatter).
 3. Run `pyright`, strict mode by default. Its configured `include`/`exclude` scope may be narrower than the repo; files outside it need careful reading instead.
 4. Run the relevant existing tests (see the testing default above).
+5. Report each created or grown code file's final line count next to the plan's estimate. On an overrun (see the custom-agent-plan skill's **File-length convention**), flag it rather than restructuring beyond the plan.
 
 Never commit code failing the linter or adding new strict-mode `pyright` errors within its scope.
 
