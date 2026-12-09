@@ -1,0 +1,111 @@
+name: Build & Publish Harness Targets
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  validate:
+    name: Build, Invariants & Unit Tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Bun (for OpenCode TypeScript boundary evaluator tests)
+        uses: oven-sh/setup-bun@v2
+
+      - name: Test all OpenCode model profiles compile cleanly
+        run: |
+          for prof in gemini-api gemini-vertex model-agnostic; do
+            python3 scripts/build-harness.py --opencode-profile "$prof"
+            python3 scripts/build-harness.py --opencode-profile "$prof" --check
+          done
+          python3 scripts/build-harness.py
+
+      - name: Check prompt invariants across dist/claude and dist/opencode
+        run: bash scripts/check-prompt-invariants.sh
+
+      - name: Run unit tests
+        run: |
+          bash tests/pr-new-comments.test.sh
+          bash tests/delete-pushed-branch.test.sh
+          bash tests/enforce-boundaries.test.sh
+
+  publish-dist:
+    name: Publish dist/claude & dist/opencode branches
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-dist-branches
+      cancel-in-progress: false
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build canonical targets
+        run: |
+          python3 scripts/build-harness.py
+          bash scripts/check-prompt-invariants.sh
+
+      - name: Publish root-flattened dist/claude and dist/opencode branches
+        run: |
+          set -euo pipefail
+          source_sha="$(git rev-parse HEAD)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          publish_target() {
+            local target="$1"
+            local branch="dist/$target"
+            local stage
+            stage="$(mktemp -d)"
+            git --work-tree="$stage" checkout --orphan "tmp-$target" 2>/dev/null || true
+            rm -rf "$stage"/* "$stage"/.[!.]* 2>/dev/null || true
+            cp -a "dist/$target/." "$stage/"
+
+            local tmp_index
+            tmp_index="$(mktemp)"
+            rm -f "$tmp_index"
+            GIT_INDEX_FILE="$tmp_index" git --work-tree="$stage" add -A
+            local tree_sha
+            tree_sha="$(GIT_INDEX_FILE="$tmp_index" git write-tree)"
+            rm -f "$tmp_index"
+
+            local parent_args=()
+            if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+              git fetch -q origin "$branch:refs/remotes/origin/$branch"
+              local prev_tree
+              prev_tree="$(git rev-parse "refs/remotes/origin/$branch^{tree}")"
+              if [[ "$prev_tree" == "$tree_sha" ]]; then
+                echo "No changes for $branch (tree $tree_sha)"
+                rm -rf "$stage"
+                return 0
+              fi
+              parent_args=(-p "$(git rev-parse "refs/remotes/origin/$branch")")
+            fi
+
+            local commit_sha
+            commit_sha="$(git commit-tree "$tree_sha" "${parent_args[@]}" -m "build($target): compile from main@${source_sha:0:12}")"
+            git push origin "$commit_sha:refs/heads/$branch"
+            echo "Published $branch -> $commit_sha"
+            rm -rf "$stage"
+          }
+
+          publish_target claude
+          publish_target opencode
