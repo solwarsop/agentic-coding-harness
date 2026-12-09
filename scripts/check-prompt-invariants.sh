@@ -21,6 +21,7 @@ check() {
 skill=skills/custom-agent-plan/SKILL.md
 check "$skill" \
   'name: custom-agent-plan' \
+  '## File-length convention' \
   'The tracking comment holds one line and nothing else' \
   "This overrides the action prompt's todo-list and final-summary instructions." \
   '**🤖 Claude — <PR Description / Decision Needed / Plan / Plan Update / Progress / Deviation / Completion Summary / Follow-up Fix>**' \
@@ -126,6 +127,7 @@ check agents/code-reviewer.md \
   '- ruff: ✅ zero violations' \
   '- pyright: ✅ zero errors, strict mode' \
   '### Correctness' '### Security' '### Style gate' \
+  '**File length vs plan.**' \
   '### Test adequacy' '### Domain invariants' \
   '### Blocking Findings' \
   '### Fix-in-PR (fix in this PR'"'"'s revision)' \
@@ -153,7 +155,8 @@ check agents/project-orchestrator.md \
   'PASS / BLOCKED / WAITING' \
   'Review passes: [n/4 (this round)]' \
   'OPEN' 'IN PROGRESS' 'BLOCKED (owner)' 'DEFERRED' \
-  '**Scope rule.**'
+  '**Scope rule.**' \
+  '**Estimate file sizes.**'
 
 check agents/technical-writer.md \
   '## Technical Writer — Documentation Update' \

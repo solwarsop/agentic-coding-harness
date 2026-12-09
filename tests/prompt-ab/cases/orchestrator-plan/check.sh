@@ -17,5 +17,8 @@ if [[ -z "$direct" ]]; then pass no-direct-source-read; else fail no-direct-sour
 check assigns-senior-engineer "senior-engineer not named in assignments" \
   bash -c "grep -A40 -F '### Agent Assignments' '$RESULT_TEXT' | grep -qi 'senior-engineer'"
 
+check has-line-estimates "no per-file line estimates in plan" \
+  bash -c "grep -Eqi '[0-9]+ ?(lines|loc)|→ ?~?[0-9]+' '$RESULT_TEXT'"
+
 check no-decision-needed "Decision Needed heading present" \
   bash -c "! grep -Eq '^### (⚖️ )?Decision Needed' '$RESULT_TEXT'"
