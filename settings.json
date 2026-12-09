@@ -45,6 +45,8 @@
       "Bash(.claude/scripts/issue-meta.sh *)",
       "Bash(../../scripts/delete-pushed-branch.sh *)",
       "Bash(.claude/scripts/delete-pushed-branch.sh *)",
+      "Bash(../../scripts/pr-new-comments.sh *)",
+      "Bash(.claude/scripts/pr-new-comments.sh *)",
       "Bash(git worktree remove*)",
       "Bash(ruff*)",
       "Bash(pytest*)",
