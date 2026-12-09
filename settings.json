@@ -28,6 +28,7 @@
       "Bash(git fetch*)",
       "Bash(git push*)",
       "Bash(git ls-remote*)",
+      "Bash(git grep*)",
       "Bash(gh pr create --draft*)",
       "Bash(gh pr comment*)",
       "Bash(gh pr view*)",
@@ -53,6 +54,8 @@
     ],
     "deny": [
       "Bash(git push --force*)",
+      "Bash(git grep*O*)",
+      "Bash(git grep*--op*)",
       "Bash(git push * --force*)",
       "Bash(git push -f*)",
       "Bash(git push * -f*)",

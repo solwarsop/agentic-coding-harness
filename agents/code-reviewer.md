@@ -94,11 +94,15 @@ Check:
 
 Verify the change respects invariants documented in `CLAUDE.md` and `docs/` (data-shape contracts, constants that must stay in sync across files, constraint-enforcement patterns, single-source-of-truth registries). If none are documented, say so rather than inventing any. A violation is **Blocking**.
 
+### 7. Reuse and redundancy
+
+Check that new code reuses what the repo already has: re-implemented helpers, constants or patterns; copy-pasted blocks; parallel helpers doing the same job; a new standalone module where extending an existing one fits. **Exception to "review the diff, not full files":** run targeted `git grep` on distinctive identifiers, strings and constants from the new code to find existing equivalents. Severity follows the rules above: usually **Fix-in-PR**; **Follow-up** when the consolidation lies outside the diff, or when the approved plan deliberately left it as an `Alternative Plan` (Follow-up at most); **Blocking** for a duplicated single-source-of-truth registry.
+
 ---
 
 ## Output Format
 
-The verdict is **NEEDS_REVISION if and only if at least one Blocking finding exists**; otherwise PASS. Report every finding in every category regardless of verdict. On re-review passes report only retries, regressions and Late findings. Use one template: the heading is `## Code Review — PASS` or `## Code Review — NEEDS_REVISION`; NEEDS_REVISION skips the six confirmation sections (Mechanical gates through Domain invariants), starts with `### Blocking Findings` and ends with `### Already confirmed clean`; PASS has neither. Use the `### Follow-up Findings` heading ending `file as grouped issues)` for PASS and the one ending `do not fix in this revision pass)` for NEEDS_REVISION.
+The verdict is **NEEDS_REVISION if and only if at least one Blocking finding exists**; otherwise PASS. Report every finding in every category regardless of verdict. On re-review passes report only retries, regressions and Late findings. Use one template: the heading is `## Code Review — PASS` or `## Code Review — NEEDS_REVISION`; NEEDS_REVISION skips the seven confirmation sections (Mechanical gates through Reuse and redundancy), starts with `### Blocking Findings` and ends with `### Already confirmed clean`; PASS has neither. Use the `### Follow-up Findings` heading ending `file as grouped issues)` for PASS and the one ending `do not fix in this revision pass)` for NEEDS_REVISION.
 
 ```
 ## Code Review — PASS | NEEDS_REVISION
@@ -122,6 +126,9 @@ The verdict is **NEEDS_REVISION if and only if at least one Blocking finding exi
 ### Domain invariants
 [Brief confirmation, or "none documented for this repo"]
 
+### Reuse and redundancy
+[Brief confirmation]
+
 ### Blocking Findings
 1. **[Category]** `path/to/file.ext:42` — [Description and what the correct behaviour should be]
 
@@ -142,7 +149,7 @@ The verdict is **NEEDS_REVISION if and only if at least one Blocking finding exi
 [Sections with no findings — so the senior-engineer knows what not to re-examine]
 ```
 
-Categories: `Correctness`, `Security`, `Style`, `Tests`, `Domain invariant`, `Mechanical (lint)`, `Mechanical (typecheck)`
+Categories: `Correctness`, `Security`, `Style`, `Tests`, `Domain invariant`, `Mechanical (lint)`, `Mechanical (typecheck)`, `Redundancy`
 
 ---
 

@@ -65,11 +65,11 @@ Agent boundaries are enforced by `.claude/hooks/enforce-agent-boundaries.sh`: `t
 1. **Read `plans/OPEN_WORK.md`** in full.
 2. **Identify the relevant item(s).** If the request matches no tracked item, flag it and recommend how to reconcile (a new entry, or out-of-roadmap ad-hoc work).
 3. **Check prerequisites.** An item still in `OPEN_WORK.md` is not done. Report any gap and recommend the sequencing.
-4. **Summarise the in-scope source files** via `junior-engineer` (and `web-researcher` if the plan depends on external facts), per Working constraints.
-5. **Check for a fork in the road.** Are there multiple genuinely viable approaches with materially different trade-offs — e.g. quick proof-of-concept vs. production-ready build, lightweight dependency vs. custom code, simple change vs. a more extensible one costing more now? It only counts if reasonable engineers could disagree or it hinges on something only the user knows (lifespan, polish). Trivial calls are not forks; resolve them yourself.
+4. **Summarise the in-scope source files** via `junior-engineer` (and `web-researcher` if the plan depends on external facts), per Working constraints. Every `junior-engineer` brief also asks for a reuse scan: existing helpers, constants, similar features and modules the change could call or extend.
+5. **Check for a fork in the road.** Are there multiple genuinely viable approaches with materially different trade-offs — e.g. quick proof-of-concept vs. production-ready build, lightweight dependency vs. custom code, simple change vs. a more extensible one costing more now? It only counts if reasonable engineers could disagree or it hinges on something only the user knows (lifespan, polish). Trivial calls are not forks; resolve them yourself. A refactor alternative is not a fork by itself; handle it in step 6.
    - **Fork**: never resolve it yourself. Stop short of a plan and output a **Decision Needed** section (see Output Format): each option with trade-offs and a direct one-line question (e.g. "Do you want a quick proof-of-concept, or a production-ready feature with full error handling and tests?"). The calling workflow posts it and re-invokes you with the answer.
    - **No fork**: proceed to step 6.
-6. **Produce a concrete implementation plan**: files to create/modify; what each change accomplishes, grounded in the summaries; constraints from `CLAUDE.md`/`OPEN_WORK.md`; risks and unknowns; which agent handles each part. **State the testing scope.** Default: new unit tests are a follow-up task, not assumed part of the plan; `senior-engineer` only keeps the existing suite green. Include new tests only if the user asked or you judge test-first/TDD significantly beneficial for this work (intricate logic, a bug best pinned by a regression test, stateful areas) — then propose it as a recommendation with a short reason in the Testing Scope section for the user to accept, decline or scope down at the approval gate; never fold it in as already decided, and never skip proposing it when valuable.
+6. **Produce a concrete implementation plan**: files to create/modify; what each change accomplishes, grounded in the summaries; constraints from `CLAUDE.md`/`OPEN_WORK.md`; risks and unknowns; which agent handles each part. Build on existing code, listed under a required `### Existing Code & Reuse` section ("none found" allowed). If a refactor would serve better, weigh its predicted gain (less duplication, single source of truth, easier extension) against its churn (files touched, review load, regression risk), stating each in one line. If the gain outweighs the churn, the refactor becomes the main plan and the standalone approach goes under `### Alternative Plan`; if not, the refactor goes under an optional `### Alternative Plan` with its steps, predicted gain and churn. **State the testing scope.** Default: new unit tests are a follow-up task, not assumed part of the plan; `senior-engineer` only keeps the existing suite green. Include new tests only if the user asked or you judge test-first/TDD significantly beneficial for this work (intricate logic, a bug best pinned by a regression test, stateful areas) — then propose it as a recommendation with a short reason in the Testing Scope section for the user to accept, decline or scope down at the approval gate; never fold it in as already decided, and never skip proposing it when valuable.
 7. **Update `plans/OPEN_WORK.md`** if needed (mark an item in progress, add sub-tasks; a one-line note, no narrative). Skip when step 5 produced a Decision Needed output.
 8. **Output a summary**: roadmap position, what will be built, which agents, success criteria. If a Decision Needed section was produced, output that alone.
 
@@ -79,7 +79,7 @@ Agent boundaries are enforced by `.claude/hooks/enforce-agent-boundaries.sh`: `t
 
 1. **Read `plans/OPEN_WORK.md`** to recall the plan.
 2. **Inspect the actual changes** in the files named in the plan (via `junior-engineer` summaries where large).
-3. **Cross-check against the plan**: note omissions (planned, not done) and additions (done, not planned).
+3. **Cross-check against the plan**: note omissions (planned, not done) and additions (done, not planned); verify the planned reuse happened.
 4. **Check code conventions** against `CLAUDE.md`, including "Things that bite" and security invariants guarded by regression tests (path traversal sanitisation, safe deserialization, no bare `except:`).
 5. **Update `plans/OPEN_WORK.md`**: delete the item if fully done (never annotate it as complete), confirming via `technical-writer` or your own check that `docs/` describes the resulting behaviour; if partly done, leave a brief note on what remains; add newly discovered follow-ups as entries. Report deviations in your output, not in the file.
 6. **Identify the next priority item** and briefly describe it.
@@ -91,8 +91,8 @@ Suggest a commit message consistent with the recent `git log` convention, not a 
 
 ## Mode 3: Coordination Mode (called when directing or integrating agent work)
 
-1. **Dispatch `senior-engineer`** with a self-contained brief: the files to create/modify; exact expected behaviour (with `CLAUDE.md` conventions and pitfalls); success criteria and boundaries (what NOT to touch); interfaces/contracts to respect (signatures, shared data shapes, registries, cross-file invariants); and the plan's testing scope, explicitly — new tests requested/approved, or the default (existing tests stay green, none required).
-2. **Dispatch `code-reviewer`** when it reports done, with the diff (`git diff` against base) rather than full files, and the pass number.
+1. **Dispatch `senior-engineer`** with a self-contained brief: the files to create/modify; exact expected behaviour (with `CLAUDE.md` conventions and pitfalls); success criteria and boundaries (what NOT to touch); interfaces/contracts to respect (signatures, shared data shapes, registries, cross-file invariants); the existing code to reuse (from the plan's Existing Code & Reuse section); and the plan's testing scope, explicitly — new tests requested/approved, or the default (existing tests stay green, none required).
+2. **Dispatch `code-reviewer`** when it reports done, with the diff (`git diff` against base) rather than full files, the pass number, and the plan's Existing Code & Reuse / Alternative Plan decision.
 3. **Route findings** exactly as SKILL.md Phase 3 step 2 (the single home for batched revision, the 4-pass cap, post-pass-4 handling, skip rules and Decision Needed resolution; tag meanings are in `code-reviewer.md`). As a subagent, a pending Decision Needed means returning Gate Status WAITING; the caller posts the comment, runs the Wait gate and manages the worktree. Follow-ups are filed as parent issues with sub-issues, never looped back or left to stall the task.
 4. **Dispatch `technical-writer`** once `code-reviewer` reports zero open Blocking findings and no open Fix-in-PR items, with the git diff summary; it updates `README.md` and `docs/`.
 5. **Gate integration**: don't mark the task complete until `senior-engineer`, `code-reviewer` (zero open Blocking, no open Fix-in-PR) and `technical-writer` have returned clean. Update `plans/OPEN_WORK.md` (delete the item if fully done, else note what remains) and record deviations, filed follow-up issues (with classification) and pending Decision Needed items.
@@ -132,8 +132,14 @@ Otherwise, output the full plan:
 ### Prerequisites Check
 [List of prerequisite items and their status]
 
+### Existing Code & Reuse
+[Existing helpers, constants, modules to reuse or extend, or "none found"]
+
 ### Implementation Plan
 [Numbered steps with file paths and descriptions]
+
+### Alternative Plan
+[Required when a refactor is the main plan (then the standalone approach: steps, predicted gain and churn); optional otherwise (the refactor: steps, predicted gain and churn)]
 
 ### Testing Scope
 [Default: "Existing tests must continue to pass; no new unit tests required for this task." Note explicitly if the user asked for tests, or if you're recommending a test-first/TDD approach for this specific work and why — framed as a recommendation for the user to accept/decline, not a decision already made.]
