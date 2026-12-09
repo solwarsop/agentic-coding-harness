@@ -4,6 +4,17 @@
 #   2. dist/opencode/plugins/enforce-boundaries/evaluator.ts (OpenCode V2 plugin evaluator)
 set -euo pipefail
 
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+export TMPDIR="$tmp"
+export HOME="$tmp"
+
+echo "**🤖 Agent — Progress**" > "$tmp/progress1.md"
+echo "**🤖 Agent — Progress (Follow-up round 1)**" > "$tmp/progress2.md"
+echo "**🤖 Claude — Progress**" > "$tmp/legacy.md"
+echo "**🤖 Agent — Plan**" > "$tmp/plan.md"
+
 root="$(cd "$(dirname "$0")/.." && pwd)"
 python3 "$root/scripts/build-harness.py" >/dev/null
 
@@ -106,10 +117,20 @@ cases=(
   "worktree coordinator plans edit allowed|||/repo/.claude/worktrees/wt1|/repo/.opencode/worktrees/wt1|Edit|edit|WORKTREE/plans/OPEN_WORK.md||allow"
   "worktree coordinator docs edit allowed|||/repo/.claude/worktrees/wt1|/repo/.opencode/worktrees/wt1|Edit|edit|WORKTREE/docs/guide.md||allow"
   "normal repo root primary edit allowed (small-task exception)|||/repo|/repo|Edit|edit|/repo/textstats/core.py||allow"
+
+  # Progress PR Comment Guard
+  "progress guard pr comment body file deny|||/repo|/repo|Bash|shell||gh pr comment 155 --body-file $tmp/progress1.md|deny"
+  "progress guard pr comment body file = deny|||/repo|/repo|Bash|shell||gh pr comment 155 --body-file=$tmp/progress2.md|deny"
+  "progress guard pr comment inline body deny|||/repo|/repo|Bash|shell||gh pr comment 155 --body \"**🤖 Agent — Progress**\"|deny"
+  "progress guard pr comment heredoc bypass deny|||/repo|/repo|Bash|shell||gh pr comment 155 -F - <<'EOF'\n**🤖 Agent — Progress**\nEOF|deny"
+  "progress guard non gh file write allow|||/repo|/repo|Bash|shell||cat > /tmp/progress.md <<'EOF'\n**🤖 Agent — Progress**\nEOF|allow"
+  "progress guard pr comment legacy file deny|||/repo|/repo|Bash|shell||gh pr comment 155 --body-file $tmp/legacy.md|deny"
+  "progress guard chained gh pr comment deny|||/repo|/repo|Bash|shell||true && gh --repo owner/repo pr comment 155 -F $tmp/progress1.md|deny"
+  "progress guard pr comment plan allowed|||/repo|/repo|Bash|shell||gh pr comment 155 --body-file $tmp/plan.md|allow"
+  "progress guard tick-progress allowed|||/repo|/repo|Bash|shell||../../scripts/tick-progress.sh --upsert owner/repo 155 $tmp/progress1.md|allow"
 )
 
-tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
+
 
 # 1. Test Claude Bash hook
 for row in "${cases[@]}"; do

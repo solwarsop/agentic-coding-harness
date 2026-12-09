@@ -40,6 +40,7 @@ jobs:
         run: |
           bash tests/pr-new-comments.test.sh
           bash tests/delete-pushed-branch.test.sh
+          bash tests/tick-progress.test.sh
           bash tests/enforce-boundaries.test.sh
 
   publish-dist:
