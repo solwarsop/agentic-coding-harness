@@ -96,7 +96,7 @@ Verify the change respects invariants documented in `CLAUDE.md` and `docs/` (dat
 
 ### 7. Reuse and redundancy
 
-Check that new code reuses what the repo already has: re-implemented helpers, constants or patterns; copy-pasted blocks; parallel helpers doing the same job; a new standalone module where extending an existing one fits. **Exception to "review the diff, not full files":** run targeted `git grep` on distinctive identifiers, strings and constants from the new code to find existing equivalents. Severity follows the rules above: usually **Fix-in-PR**; **Follow-up** when the consolidation lies outside the diff; **Blocking** for a duplicated single-source-of-truth registry.
+Check that new code reuses what the repo already has: re-implemented helpers, constants or patterns; copy-pasted blocks; parallel helpers doing the same job; a new standalone module where extending an existing one fits. **Exception to "review the diff, not full files":** run targeted `git grep` on distinctive identifiers, strings and constants from the new code to find existing equivalents. Severity follows the rules above: usually **Fix-in-PR**; **Follow-up** when the consolidation lies outside the diff, or when the approved plan deliberately left it as an `Alternative Plan` (Follow-up at most); **Blocking** for a duplicated single-source-of-truth registry.
 
 ---
 

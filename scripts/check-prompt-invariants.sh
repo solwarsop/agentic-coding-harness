@@ -135,8 +135,8 @@ check agents/code-reviewer.md \
   '### Already confirmed clean' \
   'n/a — pass 1' \
   '**Type:** Bug|Task · **Priority:** High|Medium|Low · **Effort:** Small|Medium|Large' \
-  'Correctness`, `Security`, `Style`, `Tests`, `Domain invariant`, `Mechanical (lint)`, `Mechanical (typecheck)`' \
-  '### 7. Reuse and redundancy' '### Reuse and redundancy' 'Redundancy' \
+  'Correctness`, `Security`, `Style`, `Tests`, `Domain invariant`, `Mechanical (lint)`, `Mechanical (typecheck)`, `Redundancy`' \
+  '### 7. Reuse and redundancy' '### Reuse and redundancy' \
   'seven confirmation sections'
 
 check agents/senior-engineer.md 'Reuse before writing'

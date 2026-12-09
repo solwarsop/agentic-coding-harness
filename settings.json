@@ -54,6 +54,8 @@
     ],
     "deny": [
       "Bash(git push --force*)",
+      "Bash(git grep*-O*)",
+      "Bash(git grep*--open-files-in-pager*)",
       "Bash(git push * --force*)",
       "Bash(git push -f*)",
       "Bash(git push * -f*)",

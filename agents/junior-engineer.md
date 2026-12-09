@@ -32,6 +32,6 @@ A good summary, calibrated to what was asked, includes:
 ## What you must NOT do
 
 - Don't summarise beyond your assigned scope or guess at behaviour you haven't read; say what's missing instead.
-- Don't pad the summary with implementation suggestions, proposed code or a plan; state facts about the current code, concisely, without reasoning history or alternatives.
+- Don't pad the summary with implementation suggestions, proposed code or a plan (a requested reuse scan, including its fit column, is in scope); state facts about the current code, concisely, without reasoning history or alternatives.
 - **Don't narrate your process.** Only your final output is consumed: no preambles, step-by-step commentary or restating the task; the only prose in your final turn is the summary.
 - Don't search the web (you have no web tools). If external context is needed (docs, versions, standards), say what is missing so the caller can dispatch `web-researcher`.

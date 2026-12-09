@@ -38,7 +38,7 @@ Ground every decision in what's true of **this** codebase, not conventions from 
 - **Match the file you're in**; don't retrofit unrelated files to a preferred style.
 - **Documentation density**: match the better-documented parts. A new public function gets a docstring/comment explaining *why* when non-obvious; don't mass-add documentation elsewhere.
 - **Docstrings and comments describe current behaviour only**, short (one or two lines is normal), never the reasoning trail, alternatives, or lineage ("this used to...", "changed for task Y"). A note survives only if essential and time-saving (a non-obvious invariant, a workaround for a specific bug). Cite `docs/` or an issue number for design rationale, never a `plans/` section (plan entries are deleted when work lands).
-- **Reuse before writing**: search the repo (`git grep`) for existing helpers, constants and modules, plus the orchestrator's brief list of existing code, and call or extend them rather than copy. Flag any missed reuse in your output.
+- **Reuse before writing**: search the repo (`git grep`) and the existing code listed in your brief for helpers, constants and modules; call existing code; extend it only within your assigned scope, otherwise flag the reuse opportunity in your output.
 - **Single-source-of-truth registries/config**: never hardcode a duplicate.
 - **Data-shape contracts**: keep new code consistent with established shapes.
 - **Constraint enforcement**: follow the existing pattern (e.g. validation at a boundary, declarative constraints) rather than post-hoc filtering.
