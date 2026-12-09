@@ -18,17 +18,23 @@ configuration.
   reads and writes issue types and native issue fields for `custom-agent-plan`'s
   issue classification (`fields-list` resolves field IDs via GraphQL, so org- and
   user-owned repos both work); `lib-gh-helpers.sh` is the shared helper library both
-  scripts source, not run directly; `check-prompt-invariants.sh` is a maintainer
+  `issue-meta.sh`, `tick-progress.sh` and `pr-new-comments.sh` source, not run
+  directly; `check-prompt-invariants.sh` is a maintainer
   check that the load-bearing literals in the agent and skill prompts are still
   present, to run after editing any prompt file; `prompt-ab-test.sh` is a
   maintainer A/B regression test that runs each agent and the
   `custom-agent-plan` skill with prompts from two git refs on a fixture project
   and reports per-check regressions; `delete-pushed-branch.sh` force-deletes a
   local branch only if its tip is reachable from an `origin` branch, used by
-  `custom-agent-plan`'s worktree fallback, and never touches the remote)
+  `custom-agent-plan`'s worktree fallback, and never touches the remote;
+  `pr-new-comments.sh` is a read-only (GET-only) lister of human PR comments,
+  reviews and inline comments newer than a cutoff, needs `jq`, and is the
+  pre-post check `custom-agent-plan` runs before each PR post)
 - `tests/prompt-ab/` — fixture project, per-case definitions, the offline `gh`
   stub, and a gitignored results folder for `scripts/prompt-ab-test.sh`
 - `tests/delete-pushed-branch.test.sh` — test for `scripts/delete-pushed-branch.sh`
+- `tests/pr-new-comments.test.sh` — test for `scripts/pr-new-comments.sh`, run
+  against a stubbed `gh` on `PATH`
 - `docs/` — `docs/github-action.md`: running the harness under the Claude GitHub Action
 - `settings.json` — shared Claude Code settings
 

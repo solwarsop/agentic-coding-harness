@@ -38,3 +38,5 @@ permissions:
 ```
 
 The harness must be checked out as `.claude`; see "Helper script paths" in `skills/custom-agent-plan/SKILL.md`.
+
+The `Bash(.claude/scripts/*)` allow entry above covers every helper script, including `pr-new-comments.sh` (the CI pre-post comment check). No separate allow rule is needed for it. That script also requires `jq` on the runner's `PATH` and exits with code 2 if it is missing. GitHub-hosted `ubuntu-latest` runners include `jq`; a self-hosted runner must have it installed.
