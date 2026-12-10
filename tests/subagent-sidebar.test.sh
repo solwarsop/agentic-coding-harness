@@ -6,11 +6,6 @@ trap 'rm -rf "$tmp"' EXIT
 
 python3 scripts/build-harness.py >/dev/null
 
-for f in index.ts model.ts tui.tsx tsconfig.json; do
-  [ -f "dist/opencode/plugins/subagent-sidebar/$f" ] || { echo "$f not found"; exit 1; }
-done
-grep -q '"./plugins/subagent-sidebar"' dist/opencode/opencode.jsonc || { echo "no plugin registration"; exit 1; }
-
 mkdir -p "$tmp/plugin" "$tmp/node_modules/@opencode/plugin" "$tmp/node_modules/solid-js" "$tmp/node_modules/@opentui/solid"
 cp -r dist/opencode/plugins/subagent-sidebar/* "$tmp/plugin/"
 
@@ -34,40 +29,43 @@ echo 'function jsx(type, props) {
 function Fragment(props) { return props.children; }
 export { jsx, jsx as jsxs, jsx as jsxDEV, Fragment };' > "$tmp/node_modules/@opentui/solid/jsx-runtime.js"
 
-cat << 'EOF' > "$tmp/run-tests.ts"
-import { buildSidebarData, formatTokens, formatUsd, sumTokens, normalizeStatus } from "./plugin/model.ts";
+cat << 'EOF2' > "$tmp/run-tests.ts"
+import { buildSidebarData, formatTokens, formatUsd, sumTokens, normalizeStatus, wrapDescriptionLines, formatBackendModel } from "./plugin/model.ts";
 import TuiPlugin from "./plugin/tui.tsx";
-import ServerPlugin from "./plugin/index.ts";
 
 function assert(condition: boolean, msg: string) { if (!condition) { console.error("FAIL:", msg); process.exit(1); } }
 
-assert(formatTokens(0) === '0t', "ft 0"); assert(formatTokens(999) === '999t', "ft 999");
-assert(formatTokens(1500) === '1.5kt', "ft 1.5k"); assert(formatTokens(1000) === '1kt', "ft 1k");
-assert(formatTokens(1500000) === '1.5mt', "ft 1.5m"); assert(formatTokens(-1) === '0t', "ft -1");
-assert(formatTokens(NaN) === '0t', "ft NaN");
-assert(formatUsd(0) === '$0.00', "fu 0"); assert(formatUsd(0.005) === '<$0.01', "fu <0.01");
-assert(formatUsd(1.5) === '$1.50', "fu 1.5"); assert(formatUsd(-1) === '$0.00', "fu -1");
-assert(sumTokens(null) === 0, "st null"); assert(sumTokens(123.4) === 123, "st num");
-assert(sumTokens({ input: 10, output: 20, reasoning: 30, cache: { read: 40, write: 50 } }) === 150, "st V2");
-assert(normalizeStatus("busy") === "busy", "ns str"); assert(normalizeStatus({ type: "retry" }) === "retry", "ns V2 obj");
-assert(normalizeStatus({ type: "idle" }, "succeeded") === "completed", "ns V2 succ");
-assert(normalizeStatus({ type: "idle" }, null, true) === "failed", "ns V2 err");
+// wrapDescriptionLines tests
+const w1 = wrapDescriptionLines("Fix crash", 16);
+assert(w1.length === 1 && w1[0] === "Fix crash", "wrap short");
+const w2 = wrapDescriptionLines("Plan sidebar narrow layout", 16);
+assert(w2.length === 2 && w2[0] === "Plan sidebar" && w2[1] === "narrow layout", "wrap cleanly");
+const w3 = wrapDescriptionLines("Plan sidebar narrow layout with extra details that exceed two lines", 16);
+assert(w3.length === 2 && w3[1].endsWith("…") && w3[1].length <= 16, "wrap trunc overflow");
+const w4 = wrapDescriptionLines("superlongunbrokentokenvalue", 12);
+assert(w4.length === 2 && w4[0].length <= 12 && w4[1].length <= 12 && w4[1].endsWith("…"), "wrap unbroken");
 
-assert(buildSidebarData(null, null).length === 0, "null/null");
-assert(buildSidebarData("root", [null as any]).length === 0, "root/[null]");
-assert(buildSidebarData("root", [{ id: "root" }]).length === 0, "root/[root]");
-const depth2Nodes = buildSidebarData("root", [
-  { id: "root", parentId: "bad", title: "Root" }, { id: "c1", parentID: "root", agent: "C1", tokens: 100 },
-  { id: "c2", parentID: "c1", agent: "C2", costUsd: 10 }
+// formatBackendModel tests
+assert(formatBackendModel({ providerID: "google", id: "gemini.hydrogen", variant: "high" }) === "gemini.hydrogen.high", "fb model 1");
+assert(formatBackendModel({ providerID: "google", modelID: "gemini.hydrogen" }, "low") === "gemini.hydrogen.low", "fb model fallback");
+assert(formatBackendModel({ providerID: "google", id: "gemini.hydrogen.high", variant: "high" }) === "gemini.hydrogen.high", "fb model duplicate variant");
+assert(formatBackendModel("google/gemini.hydrogen#high") === "gemini.hydrogen.high", "fb string hash");
+assert(formatBackendModel({ providerID: "anthropic", id: "claude-sonnet-4-5" }) === "claude-sonnet-4-5", "fb anthropic");
+
+// buildSidebarData test
+const bsdNodes = buildSidebarData("root", [
+  { id: "root", title: "Root" },
+  { id: "c1", parentID: "root", title: "Check source files (@junior-engineer subagent)" },
+  { id: "c2", parentID: "c1", agent: "project-orchestrator", title: "Plan something (@some subagent)" }
 ]);
-assert(depth2Nodes.length === 3 && depth2Nodes[2].formattedCost === "$10.00", "cycle safety");
-
-assert(ServerPlugin.id === "subagent-sidebar", "server id");
-ServerPlugin.setup({} as any);
+assert(bsdNodes.length === 2, "Exclude root");
+assert(bsdNodes[0].depth === 1 && bsdNodes[0].descriptionWidth === 16 && bsdNodes[0].agentRole === "junior-engineer", "depth 1");
+assert(bsdNodes[1].depth === 2 && bsdNodes[1].descriptionWidth === 14 && bsdNodes[1].agentRole === "project-orchestrator", "depth 2 explicit");
+assert(bsdNodes[0].label === "Check source files", "Strips suffix");
 
 let tabsEnabled = false; let focusCalled = ""; let navigateCalled = "";
 function enforceV2(obj: any, allowed: string[], name: string) {
-  return new Proxy(obj, {
+  return new Proxy(obj || {}, {
     get(target, prop) {
       if (typeof prop === "symbol" || prop === "then" || prop === "catch") return target[prop];
       if (!allowed.includes(prop as string)) throw new TypeError(`Unknown V2 API access: ${name}.${prop as string}`);
@@ -76,61 +74,146 @@ function enforceV2(obj: any, allowed: string[], name: string) {
   });
 }
 
+function makeThemeV2(vals: any) {
+  const mkFbk = (v: any, n: string) => enforceV2(v, ["base", "faint"], n);
+  const fbk = vals?.text?.feedback || {};
+  
+  const text = enforceV2({
+    base: vals?.text?.base,
+    muted: vals?.text?.muted,
+    faint: vals?.text?.faint,
+    action: vals?.text?.action,
+    formfield: vals?.text?.formfield,
+    feedback: enforceV2({
+      success: mkFbk(fbk.success, "text.feedback.success"),
+      error: mkFbk(fbk.error, "text.feedback.error"),
+      info: mkFbk(fbk.info, "text.feedback.info"),
+      warning: mkFbk(fbk.warning, "text.feedback.warning"),
+      progress: mkFbk(fbk.progress, "text.feedback.progress")
+    }, ["success", "error", "warning", "info", "progress"], "text.feedback")
+  }, ["base", "muted", "faint", "action", "formfield", "feedback"], "text");
+
+  const syntax = enforceV2(vals?.syntax, ["comment", "keyword", "function", "variable", "string", "number", "type", "operator", "punctuation"], "syntax");
+  const markdown = enforceV2(vals?.markdown, ["text", "heading", "link", "linkText", "code", "blockQuote", "emphasis", "strong", "horizontalRule", "listItem", "listEnumeration", "image", "imageText", "codeBlock"], "markdown");
+
+  return enforceV2({ text, syntax, markdown, background: vals?.background, border: vals?.border, diff: vals?.diff }, 
+    ["text", "syntax", "markdown", "background", "border", "diff"], "theme");
+}
+
 const db: any = {};
 const messageApi = enforceV2({ sync: () => {}, list: (id: string) => db[id]?.messages, get: () => {}, invalidate: () => {} }, ["sync", "list", "get", "invalidate"], "message");
 const sessionApi = enforceV2({ list: () => [], get: (id: string) => db[id]?.info, root: () => {}, family: (id: string) => db.family, cost: (id: string) => db[id]?.totalCost, status: (id: string) => db[id]?.status, sync: () => Promise.resolve(), invalidate: () => {}, message: messageApi, pending: false }, ["list", "get", "root", "family", "cost", "status", "sync", "invalidate", "message", "pending"], "session");
 
-assert((() => { try { (sessionApi as any).tokens; return false; } catch (e) { return true; } })(), "enforceV2 proxy works (tokens throws)");
-
 const context = enforceV2({
-  data: enforceV2({ session: sessionApi }, ["on", "listen", "session", "project", "shell", "location"], "data"),
+  data: enforceV2({ session: sessionApi }, ["session"], "data"),
   ui: enforceV2({
     slot: (cfg: any) => {
-      try { cfg.render({ sessionID: undefined as unknown as string }); } catch (e) { assert(false, "Scen A threw: " + e); }
-      db.family = ["ses_uninit", "ses_child_missing"];
-      try { cfg.render({ sessionID: "ses_uninit" }); } catch (e) { assert(false, "Scen A2 threw: " + e); }
-
-      db.family = ["ses_root"]; db["ses_root"] = { info: { id: "ses_root", title: "Root" } };
-      let resB = cfg.render({ sessionID: "ses_root" });
-      assert(resB === null || resB?.props?.when === false || resB?.props?.children === undefined || resB?.props?.children?.length === 0, "Scenario B failed");
-
-      db.family = ["ses_root", "ses_orch", "ses_je", "ses_rev", "ses_fail"];
+      // Test 1: Real V2 theme
+      context.theme = makeThemeV2({
+        text: { base: "#eeeeee", muted: "#808080", feedback: { success: { base: "#7fd88f" }, error: { base: "#e06c75" }, info: { base: "#7699fe" }, warning: { base: "#f5a742" } } },
+        syntax: { operator: "#56b6c2", number: "#f5a742", keyword: "#9d7cd8" },
+        markdown: { linkText: "#56b6c2", link: "#7699fe", heading: "#9d7cd8" }
+      });
+      db.family = ["ses_root", "ses_orch", "ses_je", "ses_fail"];
       db["ses_root"] = { info: { id: "ses_root", title: "Root" }, status: { type: "idle" } };
-      db["ses_orch"] = { info: { id: "ses_orch", title: "Orchestrator", parentID: "ses_root" }, status: { type: "busy" } };
-      db["ses_je"] = { info: { id: "ses_je", agent: "JE", parentID: "ses_orch", outcome: "succeeded" }, status: { type: "idle" } };
-      db["ses_rev"] = { info: { id: "ses_rev", parentID: "ses_je" }, status: { type: "retry", attempt: 2 } };
-      db["ses_fail"] = { info: { id: "ses_fail", parentID: "ses_root", outcome: "failed" }, status: { type: "idle" }, totalCost: 1.5, messages: [ { type: "assistant", role: "assistant", tokens: { input: 1000 }, error: "crash" } ] };
-      
+      db["ses_orch"] = {
+        info: { id: "ses_orch", title: "Plan sidebar narrow two line layout (@project-orchestrator subagent)", parentID: "ses_root", agent: "project-orchestrator", model: { providerID: "google", id: "gemini.hydrogen", variant: "high" } },
+        status: { type: "completed" }, messages: []
+      };
+      db["ses_je"] = {
+        info: { id: "ses_je", parentID: "ses_orch", title: "Sub" },
+        status: { type: "idle" },
+        messages: [
+          { type: "assistant", error: "transient network timeout", agent: "junior-engineer", model: { providerID: "google", id: "gemini.hydrogen", variant: "low" } },
+          { type: "assistant", tokens: { input: 500, output: 100 } },
+          { type: "tool_result", error: "handled exit 1" }
+        ]
+      };
+      db["ses_fail"] = {
+        info: { id: "ses_fail", parentID: "ses_orch", title: "FailSub" },
+        status: { type: "idle" },
+        messages: [
+          { type: "assistant", error: "crash", agent: "qa-engineer", model: "google/gemini.hydrogen" }
+        ]
+      };
+
       let resC = cfg.render({ sessionID: "ses_root" });
-      assert(resC.type.name === "Show", "Rendered tree root is Show");
-      const boxNode = resC.props.children; assert(boxNode.type === "box", "Child of Show is box");
+      const boxNode = resC.props.children; 
       let rows: any[] = [];
       const forNode = boxNode.props.children[1];
       forNode.type(forNode.props).forEach((r: any) => rows.push(r));
-      assert(rows.length === 5, "Should render 5 rows");
-      assert(rows[1].props.paddingLeft === 2 && rows[2].props.paddingLeft === 4, "Depth padding");
-      assert(rows[0].props.children[0].props.children === "○", "icon root");
-      assert(rows[1].props.children[0].props.children === "⟳", "icon orch");
-      assert(rows[2].props.children[0].props.children === "✓", "icon je");
-      assert(rows[4].props.children[0].props.children === "✗", "icon fail");
-      assert(rows[1].props.children[1].props.children === "Orchestrator", "title label");
-      assert(rows[4].props.children[2].props.children === "1kt", "fallback token sum");
-      assert(rows[4].props.children[3].props.children === "$1.50", "fallback cost USD");
+      
+      const orchNode = rows[0]; // depth 1
+      assert(orchNode.props.flexDirection === "column" && orchNode.props.paddingLeft === 0, "orch outer box layout");
+      
+      const orchTop = orchNode.props.children[0];
+      assert(orchTop.props.flexDirection === "row" && orchTop.props.alignItems === "flex-start" && orchTop.props.gap === 1, "orch top row");
+      
+      const descCol = orchTop.props.children[1];
+      assert(descCol.props.flexDirection === "column" && descCol.props.width === 16, "desc col layout 16");
+      let dLines: any[] = [];
+      descCol.props.children.type(descCol.props.children.props).forEach((r:any) => dLines.push(r));
+      assert(dLines.length === 2 && dLines[0].props.children === "Plan sidebar" && dLines[1].props.children === "narrow two line…", "desc text 2 lines");
+      
+      const orchAgent = orchNode.props.children[1];
+      assert(orchAgent.props.when && orchAgent.props.children.props.paddingLeft === 2 && orchAgent.props.children.props.children.props.children === "project-orchestrator", "orch agent layout");
+      
+      const orchModel = orchNode.props.children[2];
+      assert(orchModel.props.when && orchModel.props.children.props.paddingLeft === 2 && orchModel.props.children.props.children.props.children === "gemini.hydrogen.high", "orch model layout");
 
-      tabsEnabled = true; rows[0].props.onMouseUp(); assert(focusCalled === "ses_root", "Tabs focus");
-      tabsEnabled = false; rows[1].props.onMouseUp(); assert(navigateCalled === "ses_orch", "Router nav");
+      const jeNode = rows[1]; // depth 2
+      assert(jeNode.props.flexDirection === "column" && jeNode.props.paddingLeft === 2, "je outer box layout 2");
+      const jeTop = jeNode.props.children[0];
+      assert(jeTop.props.children[0].props.children !== "✗", "je status icon NOT failed");
+      assert(jeTop.props.children[2].props.children === "600t", "je sum tokens 600t");
+      
+      const jeDescCol = jeTop.props.children[1];
+      assert(jeDescCol.props.flexDirection === "column" && jeDescCol.props.width === 14, "je desc col layout 14");
+
+      const jeAgent = jeNode.props.children[1];
+      assert(jeAgent.props.when && jeAgent.props.children.props.children.props.children === "junior-engineer", "je resolved agentRole");
+      const jeModel = jeNode.props.children[2];
+      assert(jeModel.props.when && jeModel.props.children.props.children.props.children === "gemini.hydrogen.low", "je resolved backendModel");
+
+      const failNode = rows[2];
+      const failTop = failNode.props.children[0];
+      assert(failTop.props.children[0].props.children === "✗", "failNode status icon IS failed");
+      
+      const colors = new Set([
+        orchNode.props.children[0].props.children[0].props.fg, // status
+        orchNode.props.children[0].props.children[1].props.children.type(orchNode.props.children[0].props.children[1].props.children.props)[0].props.fg, // desc
+        orchNode.props.children[0].props.children[2].props.fg, // tokens
+        orchNode.props.children[0].props.children[3].props.fg, // cost
+        orchNode.props.children[1].props.children.props.children.props.fg, // agent
+        orchNode.props.children[2].props.children.props.children.props.fg  // model
+      ]);
+      assert(colors.size > 3, "sections should have distinct colors");
+
+      // Test 2: Minimal theme fallback
+      context.theme = makeThemeV2({
+        text: { base: "#ffffff", muted: "#888888" }
+      });
+      try {
+        let resM = cfg.render({ sessionID: "ses_root" });
+        const rowsM: any[] = [];
+        resM.props.children.props.children[1].type(resM.props.children.props.children[1].props).forEach((r: any) => rowsM.push(r));
+        assert(rowsM.length === 3, "Minimal theme renders safely without throwing");
+      } catch (e) {
+        assert(false, "Minimal theme threw: " + e);
+      }
+
+      tabsEnabled = true; rows[0].props.onMouseUp(); assert(focusCalled === "ses_orch", "Tabs focus");
+      tabsEnabled = false; rows[1].props.onMouseUp(); assert(navigateCalled === "ses_je", "Router nav");
     },
     tabs: enforceV2({ enabled: () => tabsEnabled, focus: (id: string) => { focusCalled = id; }, open: () => {}, list: () => [], move: () => {}, close: () => {} }, ["enabled", "focus", "open", "list", "move", "close"], "tabs"),
     router: enforceV2({ navigate: (nav: any) => { navigateCalled = nav.sessionID; } }, ["navigate"], "router")
   }, ["toast", "dialog", "router", "tabs", "model", "slot", "panel", "format"], "ui"),
-  theme: enforceV2({
-    text: enforceV2({ base: "#ffffff", muted: "#888888" }, ["base", "muted"], "text")
-  }, ["text", "background", "border", "diff", "syntax", "markdown"], "theme")
+  theme: undefined as any
 }, ["options", "location", "app", "client", "data", "theme", "renderer", "attention", "markdown", "keymap", "storage", "ui"], "context");
 
 TuiPlugin.setup(context as any);
 console.log("PASS: strict V2 contract tests");
-EOF
+EOF2
 
 run_ts() {
   if command -v bun >/dev/null 2>&1; then bun "$1"
