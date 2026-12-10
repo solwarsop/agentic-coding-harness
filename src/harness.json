@@ -12,32 +12,43 @@
       "tiers": {
         "reasoning": { "model": "opus", "effort": "high" },
         "coding": { "model": "sonnet", "effort": "low" },
-        "fast": { "model": "haiku", "effort": "low" }
+        "fast": { "model": "haiku", "effort": "low" },
+        "writing": { "model": "haiku", "effort": "high" }
       }
     },
     "gemini-api": {
       "target": "opencode",
-      "default_model": "google/gemini-pro-latest",
+      "default_model": "google/gemini-4-carbon",
       "tiers": {
-        "reasoning": "google/gemini-pro-latest#high",
-        "coding": "google/gemini-pro-latest#low",
-        "fast": "google/gemini-flash-latest#low"
+        "reasoning": "google/gemini-4-carbon#high",
+        "coding": "google/gemini-4-neon#low",
+        "fast": "google/gemini-4-hydrogen#low",
+        "writing": "google/gemini-4-hydrogen#high"
       },
       "providers": {
         "google": {
           "models": {
-            "gemini-pro-latest": {
+            "gemini-4-carbon": {
               "variants": [
                 { "id": "low", "settings": { "thinkingLevel": "low", "thinkingSummaries": "auto" } },
                 { "id": "medium", "settings": { "thinkingLevel": "medium", "thinkingSummaries": "auto" } },
                 { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } }
               ]
             },
-            "gemini-flash-latest": {
+            "gemini-4-neon": {
               "variants": [
                 { "id": "low", "settings": { "thinkingLevel": "low", "thinkingSummaries": "auto" } },
                 { "id": "medium", "settings": { "thinkingLevel": "medium", "thinkingSummaries": "auto" } },
-                { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } }
+                { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } },
+                { "id": "xhigh", "settings": { "thinkingLevel": "xhigh", "thinkingSummaries": "auto" } }
+              ]
+            },
+            "gemini-4-hydrogen": {
+              "variants": [
+                { "id": "low", "settings": { "thinkingLevel": "low", "thinkingSummaries": "auto" } },
+                { "id": "medium", "settings": { "thinkingLevel": "medium", "thinkingSummaries": "auto" } },
+                { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } },
+                { "id": "xhigh", "settings": { "thinkingLevel": "xhigh", "thinkingSummaries": "auto" } }
               ]
             }
           }
@@ -46,27 +57,37 @@
     },
     "gemini-vertex": {
       "target": "opencode",
-      "default_model": "google-vertex/gemini-3.1-pro-preview",
+      "default_model": "google-vertex/gemini-4-carbon",
       "tiers": {
-        "reasoning": "google-vertex/gemini-3.1-pro-preview#high",
-        "coding": "google-vertex/gemini-3.1-pro-preview#low",
-        "fast": "google-vertex/gemini-3-flash-preview#low"
+        "reasoning": "google-vertex/gemini-4-carbon#high",
+        "coding": "google-vertex/gemini-4-neon#low",
+        "fast": "google-vertex/gemini-4-hydrogen#low",
+        "writing": "google-vertex/gemini-4-hydrogen#high"
       },
       "providers": {
         "google-vertex": {
           "models": {
-            "gemini-3.1-pro-preview": {
+            "gemini-4-carbon": {
               "variants": [
                 { "id": "low", "settings": { "thinkingLevel": "low", "thinkingSummaries": "auto" } },
                 { "id": "medium", "settings": { "thinkingLevel": "medium", "thinkingSummaries": "auto" } },
                 { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } }
               ]
             },
-            "gemini-3-flash-preview": {
+            "gemini-4-neon": {
               "variants": [
                 { "id": "low", "settings": { "thinkingLevel": "low", "thinkingSummaries": "auto" } },
                 { "id": "medium", "settings": { "thinkingLevel": "medium", "thinkingSummaries": "auto" } },
-                { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } }
+                { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } },
+                { "id": "xhigh", "settings": { "thinkingLevel": "xhigh", "thinkingSummaries": "auto" } }
+              ]
+            },
+            "gemini-4-hydrogen": {
+              "variants": [
+                { "id": "low", "settings": { "thinkingLevel": "low", "thinkingSummaries": "auto" } },
+                { "id": "medium", "settings": { "thinkingLevel": "medium", "thinkingSummaries": "auto" } },
+                { "id": "high", "settings": { "thinkingLevel": "high", "thinkingSummaries": "auto" } },
+                { "id": "xhigh", "settings": { "thinkingLevel": "xhigh", "thinkingSummaries": "auto" } }
               ]
             }
           }

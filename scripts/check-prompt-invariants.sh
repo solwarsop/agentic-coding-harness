@@ -233,7 +233,6 @@ for f in "$root"/dist/claude/agents/*.md; do
     missing=1
   fi
   keys='tools model effort color'
-  [ "$stem" = technical-writer ] && keys='tools model color'
   for key in $keys; do
     if ! grep -q "^${key}:" <<<"$fm"; then
       printf 'MISSING dist/claude/agents/%s.md: frontmatter %s:\n' "$stem" "$key"

@@ -1,7 +1,7 @@
 ---
 name: "technical-writer"
 description: "Use this agent to sync documentation after `code-reviewer` passes on a completed task. Reads the git diff to understand what changed, then updates README.md and docs/ as needed. Does NOT touch source code, tests, or plan files — only documentation."
-tier: fast
+tier: writing
 color: green
 capabilities:
   read: "all"
@@ -10,7 +10,6 @@ capabilities:
   shell: "readonly"
   web: false
   subagents: []
-  claude_omit_effort: true
   claude_extra_tools: ["ToolSearch"]
 ---
 

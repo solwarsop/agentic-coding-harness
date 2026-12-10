@@ -379,7 +379,7 @@ def format_claude_frontmatter(
         f"tools: {tools}",
         f"model: {tier_cfg['model']}",
     ]
-    if not caps.get("claude_omit_effort", False) and "effort" in tier_cfg:
+    if "effort" in tier_cfg:
         lines.append(f"effort: {tier_cfg['effort']}")
     lines.append(f"color: {fm['color']}")
     lines.append("---")
