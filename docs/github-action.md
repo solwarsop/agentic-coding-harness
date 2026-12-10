@@ -124,7 +124,7 @@ For enterprise Google Cloud setups without static API keys, authenticate with `g
         run: |
           PROMPT="${{ github.event.inputs.prompt || github.event.comment.body || github.event.review.body || github.event.issue.body }}"
           opencode run --standalone --auto --archived \
-            --model google-vertex/gemini-3.1-pro-preview#high \
+            --model google-vertex/gemini-4-carbon#high \
             "@custom-agent-plan Use the custom-agent-plan skill for requests that change code; answer questions and reviews directly. Request: ${PROMPT}"
 ```
 

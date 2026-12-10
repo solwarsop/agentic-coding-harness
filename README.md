@@ -45,16 +45,19 @@ dist/                                    # Gitignored locally; published by CI t
 
 ### Model Tiers & Profiles (`src/harness.json`)
 
-Agents declare an abstract `tier` (`reasoning`, `coding`, or `fast`) rather than
+Agents declare an abstract `tier` (`reasoning`, `coding`, `fast`, or `writing`) rather than
 hardcoding vendor model IDs:
 
 | Tier | Agents | `gemini-api` (default OpenCode) | `gemini-vertex` (Vertex AI) | `claude-anthropic` (Claude) |
 |---|---|---|---|---|
-| `reasoning` | `project-orchestrator`, `code-reviewer` | `google/gemini-pro-latest#high` | `google-vertex/gemini-3.1-pro-preview#high` | `opus` (`effort: high`) |
-| `coding` | `senior-engineer` | `google/gemini-pro-latest#low` | `google-vertex/gemini-3.1-pro-preview#low` | `sonnet` (`effort: low`) |
-| `fast` | `junior-engineer`, `technical-writer`, `web-researcher` | `google/gemini-flash-latest#low` | `google-vertex/gemini-3-flash-preview#low` | `haiku` (`effort: low`) |
+| `reasoning` | `project-orchestrator`, `code-reviewer` | `google/gemini-4-carbon#high` | `google-vertex/gemini-4-carbon#high` | `opus` (`effort: high`) |
+| `coding` | `senior-engineer` | `google/gemini-4-neon#low` | `google-vertex/gemini-4-neon#low` | `sonnet` (`effort: low`) |
+| `fast` | `junior-engineer`, `web-researcher` | `google/gemini-4-hydrogen#low` | `google-vertex/gemini-4-hydrogen#low` | `haiku` (`effort: low`) |
+| `writing` | `technical-writer` | `google/gemini-4-hydrogen#high` | `google-vertex/gemini-4-hydrogen#high` | `haiku` (`effort: high`) |
 
-Passing `--opencode-profile model-agnostic` to `scripts/build-harness.py` omits
+`gemini-api` sets the default OpenCode session model (`default_model`) to
+`google/gemini-4-carbon`, and `gemini-vertex` sets it to
+`google-vertex/gemini-4-carbon`. Passing `--opencode-profile model-agnostic` to `scripts/build-harness.py` omits
 per-agent `model` assignments in `opencode.jsonc` so every subagent inherits the
 active OpenCode session model (`/models` or `opencode run --model ...`). This profile
 makes the OpenCode distribution completely model-agnostic and provider-neutral.
