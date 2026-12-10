@@ -1,10 +1,27 @@
+export interface TokenUsage {
+  input?: number;
+  output?: number;
+  reasoning?: number;
+  cache?: {
+    read?: number;
+    write?: number;
+  };
+}
+
+export type RawSessionStatus = string | { type?: string } | null | undefined;
+
 export interface SubagentSessionInfo {
-  id: string;
-  name: string;
+  id?: string;
+  parentID?: string;
   parentId?: string;
-  status: 'busy' | 'retry' | 'idle' | 'completed' | 'failed' | 'running';
-  tokens: number;
-  costUsd: number;
+  name?: string;
+  title?: string;
+  agent?: string;
+  status?: RawSessionStatus;
+  outcome?: string;
+  hasError?: boolean;
+  tokens?: number | TokenUsage;
+  costUsd?: number;
 }
 
 export interface SidebarData {
@@ -16,91 +33,132 @@ export interface SidebarData {
   depth: number;
 }
 
+export function sumTokens(tokens?: number | TokenUsage | null): number {
+  if (typeof tokens === "number") {
+    return Number.isFinite(tokens) && tokens > 0 ? Math.floor(tokens) : 0;
+  }
+  if (tokens && typeof tokens === "object") {
+    let sum = 0;
+    const add = (val?: number) => {
+      if (typeof val === "number" && Number.isFinite(val) && val > 0) {
+        sum += val;
+      }
+    };
+    add(tokens.input);
+    add(tokens.output);
+    add(tokens.reasoning);
+    if (tokens.cache) {
+      add(tokens.cache.read);
+      add(tokens.cache.write);
+    }
+    return Math.floor(sum);
+  }
+  return 0;
+}
+
+export function normalizeStatus(
+  status?: RawSessionStatus,
+  outcome?: string | null,
+  hasError?: boolean
+): "busy" | "retry" | "idle" | "completed" | "failed" {
+  const typeStr = typeof status === "string" ? status : status?.type;
+  if (typeStr === "busy" || typeStr === "running") return "busy";
+  if (typeStr === "retry") return "retry";
+  if (typeStr === "failed" || outcome === "failed" || hasError) return "failed";
+  if (typeStr === "completed" || outcome === "succeeded") return "completed";
+  return "idle";
+}
+
 export function formatTokens(tokens: number): string {
-  if (tokens === 0) return '0t';
-  if (tokens < 1000) return `${tokens}t`;
-  if (tokens < 1000000) return `${(tokens / 1000).toFixed(1).replace(/\.0$/, '')}kt`;
-  return `${(tokens / 1000000).toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}mt`;
+  if (typeof tokens !== "number" || !Number.isFinite(tokens) || tokens <= 0) return "0t";
+  if (tokens < 1000) return `${Math.floor(tokens)}t`;
+  if (tokens < 1000000) return `${(tokens / 1000).toFixed(1).replace(/\.0$/, "")}kt`;
+  return `${(tokens / 1000000).toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}mt`;
 }
 
 export function formatUsd(cost: number): string {
-  if (cost === 0) return '$0.00';
-  if (cost < 0.01) return '<$0.01';
+  if (typeof cost !== "number" || !Number.isFinite(cost) || cost <= 0) return "$0.00";
+  if (cost < 0.01) return "<$0.01";
   return `$${cost.toFixed(2)}`;
 }
 
 export function buildSidebarData(
-  currentSessionId: string,
-  familyNodes: SubagentSessionInfo[]
+  currentSessionId: string | undefined | null,
+  familyNodes: readonly SubagentSessionInfo[] | undefined | null
 ): SidebarData[] {
-  // Find the root node (node with no parent or parent not in the family)
+  if (!currentSessionId || !Array.isArray(familyNodes) || familyNodes.length === 0) {
+    return [];
+  }
+
   const nodeMap = new Map<string, SubagentSessionInfo>();
-  for (const node of familyNodes) {
-    nodeMap.set(node.id, node);
-  }
-
-  // To find the root of the current session's tree:
-  let rootId = currentSessionId;
-  while (true) {
-    const node = nodeMap.get(rootId);
-    if (!node || !node.parentId || !nodeMap.has(node.parentId)) {
-      break;
-    }
-    rootId = node.parentId;
-  }
-
-  const result: SidebarData[] = [];
-  
-  // Build a tree from the root
   const childrenMap = new Map<string, SubagentSessionInfo[]>();
+
   for (const node of familyNodes) {
-    const pId = node.parentId;
-    if (pId) {
-      if (!childrenMap.has(pId)) childrenMap.set(pId, []);
+    if (node && typeof node.id === "string" && node.id.length > 0) {
+      nodeMap.set(node.id, node);
+    }
+  }
+
+  for (const node of nodeMap.values()) {
+    const pId = node.parentID ?? node.parentId;
+    if (pId && typeof pId === "string" && pId.length > 0) {
+      if (!childrenMap.has(pId)) {
+        childrenMap.set(pId, []);
+      }
       childrenMap.get(pId)!.push(node);
     }
   }
 
-  function getStatusIcon(status: SubagentSessionInfo['status']): string {
-    switch (status) {
-      case 'busy':
-      case 'running': return '⟳'; // or some spinner equivalent
-      case 'retry': return '↻';
-      case 'completed': return '✓';
-      case 'failed': return '✗';
-      case 'idle':
-      default: return '○';
+  let rootId = currentSessionId;
+  const rootGuards = new Set<string>();
+  while (true) {
+    rootGuards.add(rootId);
+    const node = nodeMap.get(rootId);
+    if (!node) break;
+    const pId = node.parentID ?? node.parentId;
+    if (!pId || !nodeMap.has(pId) || rootGuards.has(pId)) {
+      break;
     }
+    rootId = pId;
   }
 
+  const rootChildren = childrenMap.get(rootId);
+  if (!rootChildren || rootChildren.length === 0) {
+    return [];
+  }
+
+  const result: SidebarData[] = [];
+  const traverseGuards = new Set<string>();
+
   function traverse(nodeId: string, depth: number) {
+    if (traverseGuards.has(nodeId)) return;
+    traverseGuards.add(nodeId);
+
     const node = nodeMap.get(nodeId);
     if (node) {
-      // We don't necessarily show the root if it has no children, but the instructions say
-      // "returning an empty list when no subagents exist".
-      // If there's only the root and no children anywhere in this tree, we return empty.
-      
+      const status = normalizeStatus(node.status, node.outcome, node.hasError);
+      let statusIcon = "○";
+      if (status === "busy") statusIcon = "⟳";
+      else if (status === "retry") statusIcon = "↻";
+      else if (status === "completed") statusIcon = "✓";
+      else if (status === "failed") statusIcon = "✗";
+
       result.push({
-        id: node.id,
-        label: node.name || 'Subagent',
-        statusIcon: getStatusIcon(node.status),
-        formattedTokens: formatTokens(node.tokens),
-        formattedCost: formatUsd(node.costUsd),
+        id: node.id!,
+        label: node.title || node.name || node.agent || "Subagent",
+        statusIcon,
+        formattedTokens: formatTokens(sumTokens(node.tokens)),
+        formattedCost: formatUsd(typeof node.costUsd === "number" ? node.costUsd : 0),
         depth
       });
     }
 
-    const children = childrenMap.get(nodeId) || [];
-    // Sort children by id or creation, we just use the order they were provided
-    for (const child of children) {
-      traverse(child.id, depth + 1);
+    const children = childrenMap.get(nodeId);
+    if (children) {
+      for (const child of children) {
+        if (child.id) traverse(child.id, depth + 1);
+      }
     }
-  }
-
-  const rootChildren = childrenMap.get(rootId) || [];
-  if (rootChildren.length === 0) {
-    // returning an empty list when no subagents exist
-    return [];
   }
 
   traverse(rootId, 0);

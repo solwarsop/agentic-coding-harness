@@ -1,59 +1,112 @@
+/** @jsxImportSource @opentui/solid */
 import { Plugin } from "@opencode/plugin/tui";
-import { createMemo, For, Show } from "solid-js";
-import { box, text } from "@opentui/solid";
-import { buildSidebarData, SubagentSessionInfo } from "./model";
+import { createEffect, createMemo, For, Show } from "solid-js";
+import { buildSidebarData, SidebarData, SubagentSessionInfo, sumTokens } from "./model";
 
 export default Plugin.define({
   id: "subagent-sidebar.tui",
   setup(context) {
-    context.ui.slot({
+    context.ui?.slot?.({
       append: "sidebar.content",
-      render: ({ sessionID }) => {
-        const familyNodes = createMemo(() => {
-          const familyIds = context.data.session.family(sessionID) || [];
-          return familyIds.map(id => {
-            const status = context.data.session.status(id);
-            const tokens = context.data.session.tokens(id) || 0;
-            const costUsd = context.data.session.cost(id) || 0;
-            const name = context.data.session.name(id) || "Subagent";
-            const parentId = context.data.session.parentId(id);
-            
-            return {
-              id,
-              name,
-              parentId,
-              status,
-              tokens,
-              costUsd
-            } as SubagentSessionInfo;
-          });
+      render: (props) => {
+        createEffect(() => {
+          const sid = props?.sessionID;
+          if (sid && typeof sid === "string" && sid.length > 0) {
+            try {
+              const p = context.data?.session?.sync?.(sid);
+              if (p instanceof Promise) {
+                p.catch(() => {});
+              }
+            } catch (e) {
+              // ignore
+            }
+          }
         });
 
-        const sidebarData = createMemo(() => 
-          buildSidebarData(sessionID, familyNodes())
-        );
+        const familyNodes = createMemo<SubagentSessionInfo[]>(() => {
+          try {
+            const sid = props?.sessionID;
+            if (!sid) return [];
+            const rawFamily = context.data?.session?.family?.(sid);
+            const familyIds = Array.isArray(rawFamily) ? rawFamily : [];
+            return familyIds.map((id) => {
+              const info = context.data?.session?.get?.(id);
+              const status = context.data?.session?.status?.(id);
+              const messages = context.data?.session?.message?.list?.(id);
+              
+              const msgArray = Array.isArray(messages) ? messages : [];
+              let tokens = sumTokens(info?.tokens);
+              if (tokens === 0) {
+                for (const m of msgArray) {
+                  tokens += sumTokens(m?.tokens);
+                }
+              }
+
+              let hasError = false;
+              for (let i = msgArray.length - 1; i >= 0; i--) {
+                const m = msgArray[i];
+                if (m?.role === "assistant" || m?.type === "assistant" || ("tokens" in (m || {})) || ("error" in (m || {}))) {
+                  if (m?.error) {
+                    hasError = true;
+                  }
+                  break;
+                }
+              }
+
+              let costUsd = 0;
+              if (typeof info?.cost === "number" && Number.isFinite(info.cost)) {
+                costUsd = info.cost;
+              } else {
+                const total = context.data?.session?.cost?.(id);
+                if (typeof total === "number" && Number.isFinite(total)) {
+                  costUsd = total;
+                }
+              }
+
+              return {
+                id,
+                title: info?.title,
+                agent: info?.agent,
+                parentID: info?.parentID,
+                status,
+                outcome: info?.outcome,
+                hasError,
+                tokens,
+                costUsd
+              };
+            });
+          } catch { return []; }
+        });
+
+        const sidebarData = createMemo<SidebarData[]>(() => {
+          try {
+            const rows = buildSidebarData(props?.sessionID, familyNodes());
+            return Array.isArray(rows) ? rows : [];
+          } catch { return []; }
+        });
 
         return (
-          <Show when={sidebarData().length > 0}>
+          <Show when={(sidebarData() ?? []).length > 0}>
             <box flexDirection="column" marginTop={1}>
-              <text color="gray">Subagents</text>
-              <For each={sidebarData()}>
+              <text fg={context.theme?.text?.muted ?? "#888888"}>Subagents</text>
+              <For each={sidebarData() ?? []}>
                 {(item) => (
                   <box 
                     flexDirection="row" 
                     paddingLeft={item.depth * 2}
-                    onClick={() => {
-                      if (context.ui.tabs) {
+                    gap={1}
+                    onMouseUp={() => {
+                      if (context.ui?.tabs?.enabled?.()) {
                         context.ui.tabs.focus(item.id);
                       } else {
-                        context.ui.router.navigate({ type: "session", sessionID: item.id });
+                        context.ui?.router?.navigate?.({ type: "session", sessionID: item.id });
                       }
                     }}
                   >
-                    <text marginRight={1}>{item.statusIcon}</text>
-                    <text flexGrow={1}>{item.label}</text>
-                    <text color="gray" marginRight={1}>{item.formattedTokens}</text>
-                    <text color="green">{item.formattedCost}</text>
+                    <text fg={context.theme?.text?.base}>{item.statusIcon}</text>
+                    <text flexGrow={1} fg={context.theme?.text?.base}>{item.label}</text>
+                    <text fg={context.theme?.text?.muted ?? context.theme?.text?.base ?? "#888888"}>{item.formattedTokens}</text>
+                    <text fg={context.theme?.text?.base ?? "#4caf50"}>{item.formattedCost}</text>
                   </box>
                 )}
               </For>

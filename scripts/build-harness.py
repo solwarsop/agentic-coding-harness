@@ -621,7 +621,7 @@ def build_opencode_target(
     sidebar_src = runtime_dir / "opencode" / "subagent-sidebar"
     sidebar_dst = out_dir / "plugins" / "subagent-sidebar"
     sidebar_dst.mkdir(parents=True, exist_ok=True)
-    for ext in ("*.ts", "*.tsx"):
+    for ext in ("*.ts", "*.tsx", "*.json"):
         for f in sorted(sidebar_src.glob(ext)):
             shutil.copyfile(f, sidebar_dst / f.name)
 
