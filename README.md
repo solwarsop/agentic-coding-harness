@@ -26,7 +26,9 @@ src/
 ├── partials/{claude,opencode}/*.md      # Runtime-specific blocks (worktrees, subagent dispatch, CI)
 └── runtime/
     ├── claude/enforce-agent-boundaries.sh       # Claude PreToolUse jq hook
-    └── opencode/enforce-boundaries/{index,evaluator}.ts  # OpenCode V2 @opencode/plugin
+    └── opencode/
+        ├── enforce-boundaries/{index,evaluator}.ts  # OpenCode V2 @opencode/plugin
+        └── subagent-sidebar/{index,model,tui}.tsx   # OpenCode TUI subagent sidebar plugin
 scripts/
 ├── build-harness.py                     # Deterministic compiler (Python 3 stdlib only, zero pip deps)
 ├── check-prompt-invariants.sh           # Multi-target prompt invariant & cross-target leak checker
@@ -100,6 +102,13 @@ created via `tools.opencode.worktree_create` are placed under
 `.opencode/worktrees/<name>`, so `../../scripts/<script>` resolves identically to
 Claude Code.
 
+The OpenCode distribution also bundles the `subagent-sidebar` TUI plugin
+(`plugins/subagent-sidebar`), which adds an interactive hierarchy of active
+subagents, status indicators, token counts, and cost metrics to the OpenCode
+TUI sidebar. Host projects can toggle or disable this plugin in their
+`opencode.jsonc` by adding `"-subagent-sidebar"` (or `"-./plugins/subagent-sidebar"`)
+to their `plugins` list.
+
 ### For Claude Code projects
 
 ```bash
@@ -143,6 +152,7 @@ bash scripts/check-prompt-invariants.sh
 bash tests/pr-new-comments.test.sh
 bash tests/delete-pushed-branch.test.sh
 bash tests/enforce-boundaries.test.sh
+bash tests/subagent-sidebar.test.sh
 ```
 
 ## Dual-runner A/B prompt testing (`scripts/prompt-ab-test.sh`)
