@@ -42,6 +42,7 @@ jobs:
           bash tests/delete-pushed-branch.test.sh
           bash tests/tick-progress.test.sh
           bash tests/enforce-boundaries.test.sh
+          bash tests/subagent-sidebar.test.sh
 
   publish-dist:
     name: Publish dist/claude & dist/opencode branches

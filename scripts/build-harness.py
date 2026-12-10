@@ -68,7 +68,9 @@ def parse_frontmatter(md_text: str, source_path: Path) -> tuple[dict[str, Any], 
         indent = len(line) - len(line.lstrip(" "))
         stripped = line.strip()
         if ":" not in stripped:
-            raise ValueError(f"{source_path}:{line_no}: invalid frontmatter line: {line!r}")
+            raise ValueError(
+                f"{source_path}:{line_no}: invalid frontmatter line: {line!r}"
+            )
         key, rest = stripped.split(":", 1)
         key = key.strip()
         rest = rest.strip()
@@ -82,7 +84,9 @@ def parse_frontmatter(md_text: str, source_path: Path) -> tuple[dict[str, Any], 
                 current_map = None
         else:
             if current_map is None:
-                raise ValueError(f"{source_path}:{line_no}: unexpected indentation: {line!r}")
+                raise ValueError(
+                    f"{source_path}:{line_no}: unexpected indentation: {line!r}"
+                )
             current_map[key] = parse_scalar_or_json(rest)
 
     body = "\n".join(lines[end_idx + 1 :])
@@ -113,7 +117,9 @@ def expand_tokens(text: str, target: str, context: str) -> str:
         out = out.replace(token, replacement)
     leftover = UNEXPANDED_RE.findall(out)
     if leftover:
-        raise ValueError(f"{context} ({target}): unexpanded template tokens: {leftover}")
+        raise ValueError(
+            f"{context} ({target}): unexpanded template tokens: {leftover}"
+        )
     return out
 
 
@@ -161,7 +167,9 @@ def compile_claude_tools(capabilities: dict[str, Any]) -> list[str]:
     return tools
 
 
-def compile_opencode_agent_permissions(capabilities: dict[str, Any]) -> list[dict[str, str]]:
+def compile_opencode_agent_permissions(
+    capabilities: dict[str, Any],
+) -> list[dict[str, str]]:
     rules: list[dict[str, str]] = []
 
     def rule(action: str, resource: str, effect: str) -> None:
@@ -242,7 +250,9 @@ def compile_opencode_agent_permissions(capabilities: dict[str, Any]) -> list[dic
     return rules
 
 
-def agent_denial_messages(name: str, capabilities: dict[str, Any], target: str) -> dict[str, str]:
+def agent_denial_messages(
+    name: str, capabilities: dict[str, Any], target: str
+) -> dict[str, str]:
     instr = "CLAUDE.md" if target == "claude" else "AGENTS.md (or CLAUDE.md)"
     harness_dir = ".claude" if target == "claude" else ".opencode"
     msgs: dict[str, str] = {}
@@ -338,7 +348,9 @@ def build_boundaries_json(
 
 def write_json(path: Path, data: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
 
 def copy_runtime_scripts(scripts_src: Path, scripts_dst: Path) -> None:
@@ -362,14 +374,14 @@ def format_claude_frontmatter(
     tools = ", ".join(compile_claude_tools(caps))
     lines = [
         "---",
-        f'name: {json.dumps(fm["name"], ensure_ascii=False)}',
-        f'description: {json.dumps(fm["description"], ensure_ascii=False)}',
+        f"name: {json.dumps(fm['name'], ensure_ascii=False)}",
+        f"description: {json.dumps(fm['description'], ensure_ascii=False)}",
         f"tools: {tools}",
-        f'model: {tier_cfg["model"]}',
+        f"model: {tier_cfg['model']}",
     ]
     if not caps.get("claude_omit_effort", False) and "effort" in tier_cfg:
-        lines.append(f'effort: {tier_cfg["effort"]}')
-    lines.append(f'color: {fm["color"]}')
+        lines.append(f"effort: {tier_cfg['effort']}")
+    lines.append(f"color: {fm['color']}")
     lines.append("---")
     return "\n".join(lines) + "\n"
 
@@ -383,16 +395,16 @@ def format_opencode_frontmatter(
     perms = compile_opencode_agent_permissions(caps)
     lines = [
         "---",
-        f'name: {json.dumps(fm["name"], ensure_ascii=False)}',
-        f'description: {json.dumps(fm["description"], ensure_ascii=False)}',
+        f"name: {json.dumps(fm['name'], ensure_ascii=False)}",
+        f"description: {json.dumps(fm['description'], ensure_ascii=False)}",
         "mode: subagent",
-        f'color: {json.dumps(hex_color)}',
+        f"color: {json.dumps(hex_color)}",
         "permissions:",
     ]
     for p in perms:
-        lines.append(f'  - action: {json.dumps(p["action"])}')
-        lines.append(f'    resource: {json.dumps(p["resource"])}')
-        lines.append(f'    effect: {json.dumps(p["effect"])}')
+        lines.append(f"  - action: {json.dumps(p['action'])}")
+        lines.append(f"    resource: {json.dumps(p['resource'])}")
+        lines.append(f"    effect: {json.dumps(p['effect'])}")
     lines.append("---")
     return "\n".join(lines) + "\n"
 
@@ -451,7 +463,9 @@ def build_claude_target(
     agents_out.mkdir(parents=True, exist_ok=True)
     for stem, fm, body in agents:
         header = format_claude_frontmatter(fm, profile)
-        expanded_body = expand_markdown(body, "claude", partials_dir, f"src/agents/{stem}.md")
+        expanded_body = expand_markdown(
+            body, "claude", partials_dir, f"src/agents/{stem}.md"
+        )
         (agents_out / f"{stem}.md").write_text(header + expanded_body, encoding="utf-8")
 
     # 3. skills/**
@@ -472,7 +486,9 @@ def build_claude_target(
     hook_dst = hooks_out / "enforce-agent-boundaries.sh"
     shutil.copyfile(hook_src, hook_dst)
     os.chmod(hook_dst, 0o755)
-    write_json(hooks_out / "boundaries.json", build_boundaries_json(harness, agents, "claude"))
+    write_json(
+        hooks_out / "boundaries.json", build_boundaries_json(harness, agents, "claude")
+    )
 
     # 5. scripts/*.sh
     copy_runtime_scripts(scripts_dir, out_dir / "scripts")
@@ -501,7 +517,11 @@ def build_opencode_target(
     # 1. opencode.jsonc
     permissions: list[dict[str, str]] = [
         {"action": "external_directory", "resource": "/tmp/*", "effect": "allow"},
-        {"action": "external_directory", "resource": "/private/tmp/*", "effect": "allow"},
+        {
+            "action": "external_directory",
+            "resource": "/private/tmp/*",
+            "effect": "allow",
+        },
         {"action": "read", "resource": "/tmp/*", "effect": "allow"},
         {"action": "read", "resource": "/private/tmp/*", "effect": "allow"},
         {"action": "edit", "resource": "/tmp/*", "effect": "allow"},
@@ -554,7 +574,10 @@ def build_opencode_target(
     opencode_cfg["experimental"] = {"subagent_depth": 2}
     opencode_cfg["worktree"] = {"directory": ".opencode/worktrees"}
     opencode_cfg["websearch"] = {"provider": "random"}
-    opencode_cfg["plugins"] = [{"package": "./plugins/enforce-boundaries"}]
+    opencode_cfg["plugins"] = [
+        {"package": "./plugins/enforce-boundaries"},
+        {"package": "./plugins/subagent-sidebar"},
+    ]
     if profile.get("providers"):
         opencode_cfg["providers"] = profile["providers"]
     opencode_cfg["permissions"] = permissions
@@ -567,7 +590,9 @@ def build_opencode_target(
     agents_out.mkdir(parents=True, exist_ok=True)
     for stem, fm, body in agents:
         header = format_opencode_frontmatter(fm, colors)
-        expanded_body = expand_markdown(body, "opencode", partials_dir, f"src/agents/{stem}.md")
+        expanded_body = expand_markdown(
+            body, "opencode", partials_dir, f"src/agents/{stem}.md"
+        )
         (agents_out / f"{stem}.md").write_text(header + expanded_body, encoding="utf-8")
 
     # 3. skills/**
@@ -592,6 +617,14 @@ def build_opencode_target(
         build_boundaries_json(harness, agents, "opencode"),
     )
 
+    # 5. plugins/subagent-sidebar/
+    sidebar_src = runtime_dir / "opencode" / "subagent-sidebar"
+    sidebar_dst = out_dir / "plugins" / "subagent-sidebar"
+    sidebar_dst.mkdir(parents=True, exist_ok=True)
+    for ext in ("*.ts", "*.tsx"):
+        for f in sorted(sidebar_src.glob(ext)):
+            shutil.copyfile(f, sidebar_dst / f.name)
+
     # 5. scripts/*.sh
     copy_runtime_scripts(scripts_dir, out_dir / "scripts")
 
@@ -602,10 +635,14 @@ def load_canonical_agents(agents_dir: Path) -> list[tuple[str, dict[str, Any], s
         stem = path.stem
         fm, body = parse_frontmatter(path.read_text(encoding="utf-8"), path)
         if fm.get("name") != stem:
-            raise ValueError(f"{path}: frontmatter name {fm.get('name')!r} != filename stem {stem!r}")
+            raise ValueError(
+                f"{path}: frontmatter name {fm.get('name')!r} != filename stem {stem!r}"
+            )
         for required in ("description", "tier", "color", "capabilities"):
             if required not in fm:
-                raise ValueError(f"{path}: missing required frontmatter key {required!r}")
+                raise ValueError(
+                    f"{path}: missing required frontmatter key {required!r}"
+                )
         items.append((stem, fm, body))
     if not items:
         raise ValueError(f"no agent definitions found in {agents_dir}")
@@ -688,7 +725,9 @@ def compile_all(
 
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
-    parser = argparse.ArgumentParser(description="Compile canonical src/ into dist/claude and dist/opencode.")
+    parser = argparse.ArgumentParser(
+        description="Compile canonical src/ into dist/claude and dist/opencode."
+    )
     parser.add_argument(
         "--source-dir",
         type=Path,
@@ -725,7 +764,9 @@ def main() -> int:
     args = parser.parse_args()
 
     source_root = args.source_dir.resolve()
-    out_root = (args.out_dir if args.out_dir is not None else source_root / "dist").resolve()
+    out_root = (
+        args.out_dir if args.out_dir is not None else source_root / "dist"
+    ).resolve()
 
     if args.check:
         with tempfile.TemporaryDirectory(prefix="harness-check-") as tmp:
