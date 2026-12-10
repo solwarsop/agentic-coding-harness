@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { enforceProgressGuard } from "./progress-guard.js"
+
 export interface BoundariesConfig {
   harness_dir: string
   worktree_marker: string
@@ -272,6 +274,11 @@ export function evaluateBoundary(
     underDir(relPath, `${b.agent_memory_prefix}${agent}`)
 
   const normAction = normalizeAction(q.action)
+
+  if (normAction === "shell") {
+    const progressDeny = enforceProgressGuard(q)
+    if (progressDeny && !progressDeny.allowed) return progressDeny
+  }
 
   if (normAction === "write" && isOwnMemory) {
     return { allowed: true }

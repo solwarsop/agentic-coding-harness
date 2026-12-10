@@ -23,6 +23,106 @@ allow() {
   exit 0
 }
 
+progress_deny=$(python3 -c '
+import sys, json, re, os, shlex
+
+try:
+    payload = json.loads(sys.stdin.read())
+except Exception:
+    sys.exit(0)
+
+tool = payload.get("tool_name")
+if tool not in ("Bash", "shell"):
+    sys.exit(0)
+
+cmd = payload.get("tool_input", {}).get("command", "")
+if not cmd or "gh" not in cmd or "comment" not in cmd:
+    sys.exit(0)
+
+cwd = payload.get("cwd", os.getcwd())
+
+def unquote(s):
+    if s.startswith("$'") and s.endswith("'"):
+        s = s[2:-1]
+        s = s.replace("\\n", "\n").replace("\\t", "\t").replace("\\r", "\r")
+        return s
+    return s
+
+segments = re.split(r"(?:&&|\|\||;|\||\n|\(|\))", cmd)
+for seg in segments:
+    seg = seg.strip()
+    if not seg:
+        continue
+        
+    try:
+        lex = shlex.shlex(seg, posix=True)
+        lex.whitespace_split = True
+        lex.escape = ""
+        tokens = list(lex)
+    except Exception:
+        try:
+            tokens = shlex.split(seg)
+        except Exception:
+            continue
+            
+    if "gh" not in tokens or "comment" not in tokens:
+        continue
+        
+    try:
+        gh_idx = tokens.index("gh")
+        comment_idx = tokens.index("comment")
+        if comment_idx <= gh_idx:
+            continue
+        if "pr" not in tokens[gh_idx:comment_idx] and "issue" not in tokens[gh_idx:comment_idx]:
+            continue
+    except ValueError:
+        continue
+
+    def extract_arg(flags):
+        for i, tok in enumerate(tokens):
+            for flag in flags:
+                if tok == flag and i + 1 < len(tokens):
+                    return tokens[i+1]
+                if tok.startswith(flag + "="):
+                    return tok[len(flag)+1:]
+                if flag in ("-F", "-b") and tok.startswith(flag) and len(tok) > 2 and tok[2] != "=":
+                    return tok[2:]
+        return None
+
+    body_text = extract_arg(["--body", "-b"])
+    body_file = extract_arg(["--body-file", "-F"])
+    
+    content = ""
+    if body_text is not None:
+        content = unquote(body_text)
+    elif body_file is not None and body_file != "-":
+        abs_path = os.path.abspath(os.path.join(cwd, unquote(body_file)))
+        if os.path.exists(abs_path):
+            try:
+                with open(abs_path, "r", encoding="utf-8") as f:
+                    content = f.read()
+            except Exception:
+                pass
+                
+    if content:
+        for line in content.splitlines():
+            line = line.strip()
+            if line:
+                if line.startswith("**🤖 Agent — Progress") or line.startswith("**🤖 Claude — Progress"):
+                    print("Please use tick-progress.sh --upsert <owner/repo> <pr> <file> (or .opencode/scripts/tick-progress.sh --upsert from project root) to create or update Progress PR comments instead of gh pr comment / gh issue comment.")
+                    sys.exit(0)
+                break
+                
+    if "**🤖 Agent — Progress" in cmd or "**🤖 Claude — Progress" in cmd:
+        print("Please use tick-progress.sh --upsert <owner/repo> <pr> <file> (or .opencode/scripts/tick-progress.sh --upsert from project root) to create or update Progress PR comments instead of gh pr comment / gh issue comment.")
+        sys.exit(0)
+sys.exit(0)
+' <<<"$input")
+
+if [ -n "$progress_deny" ]; then
+  deny "$progress_deny"
+fi
+
 # Evaluate payload against boundaries.json using jq (single source of truth).
 decision="$(
   jq -r --slurpfile cfg "$boundaries_file" --arg tmpdir "${TMPDIR:-}" --arg home "${HOME:-}" '
