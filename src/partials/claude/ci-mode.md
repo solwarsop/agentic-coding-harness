@@ -1,6 +1,6 @@
 ## CI mode (GitHub Actions)
 
-When `GITHUB_ACTIONS=true` (e.g. `@claude` via `anthropics/claude-code-action`), the session is one ephemeral job per invocation. Apply these overrides; everything else is unchanged, including every signed comment and the approval gate.
+When `GITHUB_ACTIONS=true` (check via the `Bash` tool running `printenv GITHUB_ACTIONS`, never via evaluating `process.env`) (e.g. `@claude` via `anthropics/claude-code-action`), the session is one ephemeral job per invocation. Apply these overrides; everything else is unchanged, including every signed comment and the approval gate.
 
 - **No worktrees.** The runner is disposable: skip `EnterWorktree`/`ExitWorktree` everywhere. Use the project-root helper script paths (`.claude/scripts/<script>`, matching `--allowedTools "Bash(.claude/scripts/*)"`; see "Helper script paths").
 - **Determine the phase first.** Every invocation is a fresh session with no memory. Before anything else, find the PR (the one the trigger is on, else the open PR whose head is the current branch, else none) and read `gh pr view <PR> --json comments,body`. Resume from the newest signed comment: none → Phase 0; unanswered Decision Needed/Plan/Plan Update/Deviation → apply the Wait gate's resume rule (step 5) to the user's trigger comment; approved Plan with no Progress comment → Phase 3 start; Progress comment present → continue its first unchecked box (reuse its comment ID); Completion Summary posted → Phase 5. Never restart a phase that is already recorded.

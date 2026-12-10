@@ -128,4 +128,28 @@ rc=$?
 set -e
 if [ "$rc" -ne 0 ]; then ok "upsert GET failure propagates non-zero exit ($rc)"; else bad "upsert GET failure swallowed!"; fi
 
+cat > "$tmp/prog_heading.md" <<'EOF'
+**🤖 Agent — Progress**
+### [ ] Implement
+EOF
+
+cat > "$tmp/prog_heading2.md" <<'EOF'
+**🤖 Agent — Progress**
+### [x] Implement
+EOF
+
+# Test 7: Rejects heading checkboxes on upsert
+set +e
+out=$("$script" --upsert owner/repo 155 "$tmp/prog_heading.md" 2>&1)
+rc=$?
+set -e
+if [ "$rc" -eq 2 ] && [[ "$out" == *"must be list items (- [ ]), not headings (### [ ])"* ]]; then ok "upsert rejects heading checkboxes"; else bad "upsert did not reject heading checkboxes correctly (rc=$rc, out=$out)"; fi
+
+# Test 8: Rejects heading checkboxes on set-body
+set +e
+out=$("$script" --set-body owner/repo 888 "$tmp/prog_heading2.md" 2>&1)
+rc=$?
+set -e
+if [ "$rc" -eq 2 ] && [[ "$out" == *"must be list items (- [ ]), not headings (### [ ])"* ]]; then ok "set-body rejects heading checkboxes"; else bad "set-body did not reject heading checkboxes correctly (rc=$rc, out=$out)"; fi
+
 exit "$fail"

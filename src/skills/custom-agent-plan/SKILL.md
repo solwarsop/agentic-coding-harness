@@ -112,7 +112,14 @@ With native types but no fields (`fields-list` returned an empty list), add `--l
 
 ## Progress comment convention
 
-Once a plan is approved, Phase 3 tracks execution with **one** PR comment edited in place, never a new comment per step. Top level is coarse: five boxes (Implement, Review, Push, Document, Verify). Implement carries the plan's numbered steps as a sub-checklist ticked by `tick-progress.sh`; Review carries a "Review rounds" table. Run it by the path forms in "Helper script paths".
+Once a plan is approved, Phase 3 tracks execution with **one** PR comment edited in place, never a new comment per step. Top level is coarse: five boxes (Implement, Review, Push, Document, Verify). Use this exact top-level list:
+- [ ] Implement
+- [ ] Review
+- [ ] Push
+- [ ] Document
+- [ ] Verify
+
+Never place checkboxes inside Markdown headings (such as `### [ ] Implement` or `### [x] Review`); GitHub does not render them. Implement carries the plan's numbered steps as a sub-checklist ticked by `tick-progress.sh`; Review carries a "Review rounds" table. Run it by the path forms in "Helper script paths".
 
 1. At the start of Phase 3, run the **Pre-post comment check**, then post the body with all boxes unchecked using the **Progress** signature and `../../scripts/tick-progress.sh --upsert <owner>/<repo> <PR> <path>` (using the target's helper script path form from "Helper script paths", e.g. from a task worktree or `{{HARNESS_DIR}}/scripts/tick-progress.sh --upsert ...` in CI). Under Implement, copy the plan's numbered steps, one line each: `  - [ ] 1. <one-line label>`. Under Review, add a table with columns `Pass | Scope | Verdict | Blocking | Fix-in-PR | Follow-up | Fixed`. The Scope cell is a short plain-text label of at most 30 characters (e.g. `merge diff`, `revision 1`, `fix for finding 2`); it must never be a PR/issue reference, link, title or commit range. Example row: `| 1 | merge diff | NEEDS_REVISION | 1 | 0 | 2 | 1 |`. The script prints the comment ID to standard output — keep it.
 2. As each Phase 3 step completes, check its box and push the update with `../../scripts/tick-progress.sh --set-body {owner}/{repo} <id> /tmp/<task>/progress_body.md` (real owner/repo and ID; the file must be under `/tmp`, written per the Body-file convention). Engineers tick concurrently, so **re-fetch the body** (`../../scripts/tick-progress.sh --body {owner}/{repo} <id>`), save it to `/tmp/<task>/progress_body.md`, and edit that before every rewrite; never edit a stale body.
