@@ -23,6 +23,13 @@ transform() {
   '
 }
 
+validate_no_heading_checkboxes() {
+  if grep -qE '^#{1,6}[[:space:]]+\[[ xX]\]' "$1"; then
+    echo "error: checkboxes must be list items (- [ ]), not headings (### [ ])" >&2
+    exit 2
+  fi
+}
+
 usage() { echo "usage: $0 <owner/repo> <comment-id> <step-number> | --body <owner/repo> <comment-id> | --set-body <owner/repo> <comment-id> <file> | --upsert <owner/repo> <pr> <file> | --transform-only <step-number>" >&2; exit 2; }
 
 if [ "${1:-}" = "--upsert" ]; then
@@ -30,6 +37,7 @@ if [ "${1:-}" = "--upsert" ]; then
   payload_copy=""
   trap '[ -z "$payload_copy" ] || rm -f "$payload_copy"' EXIT
   check_payload_file "body file" "$4"
+  validate_no_heading_checkboxes "$payload_copy"
   
   sig=$(awk '{ sub(/^[ \t\r]+/, ""); sub(/[ \t\r]+$/, "") } length($0) > 0 { print; exit }' "$payload_copy")
   if [ -z "$sig" ]; then
@@ -88,6 +96,7 @@ if [ "${1:-}" = "--set-body" ]; then
   payload_copy=""
   trap '[ -z "$payload_copy" ] || rm -f "$payload_copy"' EXIT
   check_payload_file "body file" "$4"
+  validate_no_heading_checkboxes "$payload_copy"
   rc=0
   gh api --method PATCH "repos/$2/issues/comments/$3" -F body=@"$payload_copy" > /dev/null || rc=$?
   [ "$rc" -eq 4 ] && rc=1 # gh's own exit 4 (auth) must not escape

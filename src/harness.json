@@ -132,6 +132,7 @@
       "mkdir -p /tmp/*",
       "cat > /tmp/*",
       "wc -l*",
+      "printenv GITHUB_ACTIONS",
       "../../scripts/tick-progress.sh *",
       "{{HARNESS_DIR}}/scripts/tick-progress.sh *",
       "../../scripts/issue-meta.sh *",
