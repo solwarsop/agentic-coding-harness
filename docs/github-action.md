@@ -1,10 +1,10 @@
-# Running the Harness in GitHub Actions (OpenCode + Gemini & Claude Code)
+# Running the Harness in GitHub Actions (OpenCode + Gemini, Antigravity, & Claude Code)
 
-The `custom-agent-plan` skill has a CI mode compiled individually for each target (`dist/opencode/skills/custom-agent-plan/SKILL.md` and `dist/claude/skills/custom-agent-plan/SKILL.md`). Each mention (`@agent` for OpenCode or `@claude` for Claude Code) or `workflow_dispatch` run executes as a single ephemeral job; state lives in the PR thread via `**🤖 Agent — <Kind>**` signed comments, so the skill re-derives its phase on every run.
+The `custom-agent-plan` skill has a CI mode compiled individually for each target (`dist/opencode/skills/custom-agent-plan/SKILL.md`, `dist/antigravity/skills/custom-agent-plan/SKILL.md`, and `dist/claude/skills/custom-agent-plan/SKILL.md`). Each mention (`@agent` for OpenCode or Antigravity, `@claude` for Claude Code) or `workflow_dispatch` run executes as a single ephemeral job; state lives in the PR thread via `**🤖 Agent — <Kind>**` signed comments, so the skill re-derives its phase on every run.
 
 ## Helper script paths
 
-In CI, worktrees are skipped because the runner itself is disposable. Helper scripts (`tick-progress.sh`, `issue-meta.sh`, `pr-new-comments.sh`) run from the project root via `.opencode/scripts/<script>` (OpenCode) or `.claude/scripts/<script>` (Claude Code). Every script requires `jq` on `PATH` (pre-installed on GitHub-hosted `ubuntu-latest` runners).
+In CI, worktrees are skipped because the runner itself is disposable. Helper scripts (`tick-progress.sh`, `issue-meta.sh`, `pr-new-comments.sh`) run from the project root via `.opencode/scripts/<script>` (OpenCode), `.agents/scripts/<script>` (Antigravity), or `.claude/scripts/<script>` (Claude Code). Every script requires `jq` on `PATH` (pre-installed on GitHub-hosted `ubuntu-latest` runners).
 
 ---
 
@@ -153,7 +153,34 @@ In the resulting `opencode.jsonc`, per-agent `model` assignments are omitted. In
 
 ---
 
-## 2. Claude Code GitHub Action (`.claude` submodule)
+## 2. Google Antigravity CLI (`.agents` submodule)
+
+Mount the `dist/antigravity` branch at `.agents` in your host repository (checked out with `submodules: true`):
+
+```bash
+git submodule add -b dist/antigravity https://github.com/solwarsop/agentic-coding-harness.git .agents
+```
+
+Antigravity automatically discovers `.agents/agents/`, `.agents/skills/`, and `.agents/hooks.json`. In CI, pass `--mode auto --settings .agents/settings.json` and `-p="..."` (attaching the prompt directly to `-p`) with `GITHUB_ACTIONS="true"`:
+
+```yaml
+      - name: Run Antigravity CLI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTIONS: "true"
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          PROMPT="${{ github.event.inputs.prompt || github.event.comment.body || github.event.review.body || github.event.issue.body }}"
+          agy --mode auto --settings .agents/settings.json \
+            -p="Use the custom-agent-plan skill (.agents/skills/custom-agent-plan/SKILL.md) for requests that change code; answer questions and reviews directly without opening a PR. Request: ${PROMPT}"
+```
+
+Every approval or decision gate ends the job; reply with an `@agent` comment **on the PR** to continue.
+
+---
+
+## 3. Claude Code GitHub Action (`.claude` submodule)
 
 Mount the `dist/claude` branch at `.claude` in your host repository:
 

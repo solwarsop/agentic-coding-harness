@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds dist/{claude,opencode} from src/ and verifies load-bearing literals,
+# Builds dist/{claude,opencode,antigravity} from src/ and verifies load-bearing literals,
 # target-specific frontmatter/mechanics, and zero cross-target leaks.
 set -euo pipefail
 
@@ -35,8 +35,8 @@ forbid() {
   done
 }
 
-# 1. Shared invariants across both compiled targets
-for tgt in claude opencode; do
+# 1. Shared invariants across all compiled targets
+for tgt in claude opencode antigravity; do
   base="dist/$tgt"
   skill="$base/skills/custom-agent-plan/SKILL.md"
 
@@ -297,7 +297,58 @@ done
 
 check docs/github-action.md 'Helper script paths'
 
+# 4. Target-specific invariants: dist/antigravity
+check dist/antigravity/skills/custom-agent-plan/SKILL.md \
+  '.agents/scripts/<script>' \
+  '.agents/worktrees/' \
+  'git worktree add .agents/worktrees/<short-slug>' \
+  'git worktree remove <worktree-dir>' \
+  '.agents/scripts/delete-pushed-branch.sh <worktree-branch>' \
+  'agy --mode auto --settings .agents/settings.json'
+check dist/antigravity/agents/project-orchestrator.md \
+  'invoke_subagent' \
+  'AGENTS.md'
+check dist/antigravity/agents/technical-writer.md '### AGENTS.md / plans/ flag (if any)'
+check dist/antigravity/hooks.json \
+  '"PreToolUse"' \
+  'enforce-agent-boundaries.py'
+check dist/antigravity/settings.json \
+  '"permissions"' \
+  '"allow"' \
+  '"deny"'
+check dist/antigravity/hooks/boundaries.json \
+  '"harness_dir": ".agents"' \
+  '"worktree_marker": "/.agents/worktrees/"'
+
+jq -e . "$root/dist/antigravity/hooks.json" >/dev/null
+jq -e . "$root/dist/antigravity/settings.json" >/dev/null
+
+forbid dist/antigravity/skills/custom-agent-plan/SKILL.md \
+  '.claude/' '.opencode/' 'EnterWorktree' 'ExitWorktree' 'ScheduleWakeup' 'Bash(.claude/' 'tools.opencode.'
+
+for f in "$root"/dist/antigravity/agents/*.md; do
+  stem="$(basename "$f" .md)"
+  fm="$(awk 'NR==1&&/^---$/{n=1;next} n&&/^---$/{exit} n' "$f")"
+  if ! grep -qE "^name: \"?${stem}\"?\$" <<<"$fm"; then
+    printf 'MISSING dist/antigravity/agents/%s.md: frontmatter name matching "%s"\n' "$stem" "$stem"
+    missing=1
+  fi
+  for key in 'model:' 'subagent: true' 'mainAgent:' 'tools:'; do
+    if ! grep -q "^${key}" <<<"$fm"; then
+      printf 'MISSING dist/antigravity/agents/%s.md: frontmatter %s\n' "$stem" "$key"
+      missing=1
+    fi
+  done
+  for bad_key in 'mode: subagent' 'model: opus' 'model: sonnet' 'model: haiku' 'model: "opus"' 'model: "sonnet"' 'model: "haiku"'; do
+    if grep -q "^${bad_key}" <<<"$fm"; then
+      printf 'UNEXPECTED dist/antigravity/agents/%s.md: cross-target frontmatter %s\n' "$stem" "$bad_key"
+      missing=1
+    fi
+  done
+  forbid "dist/antigravity/agents/${stem}.md" '.claude/' '.opencode/' 'EnterWorktree' 'ExitWorktree'
+done
+
 if [ "$missing" -ne 0 ]; then
   exit 1
 fi
-echo 'OK: all prompt invariants present across dist/claude and dist/opencode'
+echo 'OK: all prompt invariants present across dist/claude, dist/opencode, and dist/antigravity'

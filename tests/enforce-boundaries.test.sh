@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Unit tests for both boundary-enforcement adapters:
+# Unit tests for all three boundary-enforcement adapters:
 #   1. dist/claude/hooks/enforce-agent-boundaries.sh (Claude PreToolUse hook)
 #   2. dist/opencode/plugins/enforce-boundaries/evaluator.ts (OpenCode V2 plugin evaluator)
+#   3. dist/antigravity/hooks/enforce-agent-boundaries.py (Antigravity PreToolUse hook)
 set -euo pipefail
 
 tmp="$(mktemp -d)"
@@ -21,6 +22,8 @@ python3 "$root/scripts/build-harness.py" >/dev/null
 claude_hook="$root/dist/claude/hooks/enforce-agent-boundaries.sh"
 opencode_eval="$root/dist/opencode/plugins/enforce-boundaries/evaluator.ts"
 opencode_boundaries="$root/dist/opencode/plugins/enforce-boundaries/boundaries.json"
+agy_hook="$root/dist/antigravity/hooks/enforce-agent-boundaries.py"
+agy_boundaries="$root/dist/antigravity/hooks/boundaries.json"
 
 fail=0
 ok() { echo "ok   $1"; }
@@ -252,5 +255,93 @@ oc_json="$(jq -c '. + [
 if ! run_ts "$tmp/run-oc-tests.ts" "$oc_json"; then
   fail=1
 fi
+
+# 3. Test Antigravity Python PreToolUse hook on the shared matrix + CLI/IDE tool aliases & transcript fallback
+map_agy_tool() {
+  case "$1" in
+    Read) echo "read_file" ;;
+    Edit) echo "edit_file" ;;
+    Write|NotebookEdit) echo "write_file" ;;
+    Grep) echo "grep_search" ;;
+    Glob) echo "find_by_name" ;;
+    Bash) echo "run_command" ;;
+    *) echo "$1" ;;
+  esac
+}
+
+for row in "${cases[@]}"; do
+  IFS='|' read -r label agent agent_id claude_cwd oc_cwd claude_tool oc_action raw_path cmd want <<<"$row"
+  agy_cwd="${oc_cwd/.opencode/.agents}"
+  a_path="${raw_path/#WORKTREE/$agy_cwd}"
+  if [[ "$a_path" == ".claude/agent-memory/"* ]]; then
+    a_path="$agy_cwd/${a_path/.claude/.agents}"
+  fi
+  agy_tool="$(map_agy_tool "$claude_tool")"
+  conv_id="conv-root"
+  root_id="conv-root"
+  if [[ -n "$agent_id" ]]; then
+    conv_id="conv-$agent_id"
+  fi
+  payload="$(jq -cn \
+    --arg tool "$agy_tool" \
+    --arg cwd "$agy_cwd" \
+    --arg fp "$a_path" \
+    --arg cmd "$cmd" \
+    --arg cid "$conv_id" \
+    --arg rid "$root_id" \
+    '{hookEventName: "PreToolUse", conversationId: $cid, rootConversationId: $rid, cwd: $cwd, toolCall: {id: "tc1", name: $tool, args: {Path: $fp, CommandLine: $cmd}}}')"
+
+  rc=0
+  out="$(BOUNDARIES_JSON="$agy_boundaries" ANTIGRAVITY_AGENT="$agent" python3 "$agy_hook" <<<"$payload" 2>"$tmp/agy.err")" || rc=$?
+  want_dec="allow"
+  [[ "$want" == "deny" ]] && want_dec="deny"
+  if [[ "$rc" -ne 0 ]]; then
+    bad "[antigravity] $label (wanted rc=0 protojson, got rc=$rc err=$(cat "$tmp/agy.err"))"
+  elif [[ "$want_dec" == "allow" ]] && jq -e '.decision == "allow"' <<<"$out" >/dev/null 2>&1; then
+    ok "[antigravity] $label"
+  elif [[ "$want_dec" == "deny" ]] && jq -e '.decision == "deny" and (.reason | length > 0)' <<<"$out" >/dev/null 2>&1; then
+    ok "[antigravity] $label"
+  else
+    bad "[antigravity] $label (wanted $want_dec, got out=$out)"
+  fi
+done
+
+# Antigravity-specific IDE alias, relative-path, subagent, and transcript-fallback cases
+mkdir -p "$tmp/brain/root-conv/.system_generated/logs" "$tmp/brain/sub-conv/.system_generated/logs"
+cat >"$tmp/brain/root-conv/.system_generated/logs/transcript.jsonl" <<'JSONL'
+{"step_index":1,"type":"PLANNER_RESPONSE","tool_calls":[{"name":"invoke_subagent","args":{"TypeName":"project-orchestrator","Role":"Planner","Prompt":"plan"}}]}
+{"step_index":2,"type":"GENERIC","content":"Created the following subagent:\n{\n  \"conversationId\": \"sub-conv\"\n}"}
+JSONL
+
+agy_extra_cases=(
+  "IDE view_file source denied for orchestrator|project-orchestrator|conv-1|root-conv|/repo|view_file|{\"AbsolutePath\":\"/repo/textstats/core.py\"}|deny"
+  "IDE replace_file_content plans denied for senior-engineer|senior-engineer|conv-2|root-conv|/repo|replace_file_content|{\"TargetFile\":\"/repo/plans/OPEN_WORK.md\"}|deny"
+  "IDE grep_search *.py denied for orchestrator|project-orchestrator|conv-1|root-conv|/repo|grep_search|{\"SearchPath\":\".\",\"Query\":\"*.py\"}|deny"
+  "orchestrator allowed invoke_subagent junior-engineer|project-orchestrator|conv-1|root-conv|/repo|invoke_subagent|{\"TypeName\":\"junior-engineer\"}|allow"
+  "senior-engineer denied invoke_subagent junior-engineer|senior-engineer|conv-2|root-conv|/repo|invoke_subagent|{\"TypeName\":\"junior-engineer\"}|deny"
+  "web-researcher allowed search_web|web-researcher|conv-6|root-conv|/repo|search_web|{\"query\":\"antigravity\"}|allow"
+  "junior-engineer denied search_web|junior-engineer|conv-3|root-conv|/repo|search_web|{\"query\":\"antigravity\"}|deny"
+  "worktree coordinator relative source edit denied||root-conv|root-conv|/repo/.agents/worktrees/wt1|edit_file|{\"Path\":\"textstats/core.py\"}|deny"
+  "transcript lineage fallback blocks orchestrator source read||sub-conv|root-conv|/repo|read_file|{\"Path\":\"/repo/textstats/core.py\"}|deny"
+)
+
+for erow in "${agy_extra_cases[@]}"; do
+  IFS='|' read -r label agent cid rid cwd tname targs want_dec <<<"$erow"
+  payload="$(jq -cn \
+    --arg tool "$tname" \
+    --argjson args "$targs" \
+    --arg cwd "$cwd" \
+    --arg cid "$cid" \
+    --arg rid "$rid" \
+    --arg tp "$tmp/brain/$cid/.system_generated/logs/transcript_full.jsonl" \
+    '{hookEventName: "PreToolUse", conversationId: $cid, rootConversationId: $rid, transcriptPath: $tp, cwd: $cwd, toolCall: {id: "tc2", name: $tool, args: $args}}')"
+  rc=0
+  out="$(BOUNDARIES_JSON="$agy_boundaries" ANTIGRAVITY_AGENT="$agent" python3 "$agy_hook" <<<"$payload" 2>"$tmp/agy.err")" || rc=$?
+  if [[ "$rc" -eq 0 ]] && jq -e --arg d "$want_dec" '.decision == $d' <<<"$out" >/dev/null 2>&1; then
+    ok "[antigravity] $label"
+  else
+    bad "[antigravity] $label (wanted $want_dec, got rc=$rc out=$out)"
+  fi
+done
 
 exit "$fail"

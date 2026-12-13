@@ -25,15 +25,20 @@ jobs:
       - name: Set up Bun (for OpenCode TypeScript boundary evaluator tests)
         uses: oven-sh/setup-bun@v2
 
-      - name: Test all OpenCode model profiles compile cleanly
+      - name: Test all OpenCode and Antigravity model profiles compile cleanly
         run: |
           for prof in gemini-api gemini-vertex model-agnostic; do
-            python3 scripts/build-harness.py --opencode-profile "$prof"
-            python3 scripts/build-harness.py --opencode-profile "$prof" --check
+            python3 scripts/build-harness.py --target opencode --opencode-profile "$prof"
+            python3 scripts/build-harness.py --target opencode --opencode-profile "$prof" --check
+          done
+          for prof in antigravity-gemini antigravity-inherit; do
+            python3 scripts/build-harness.py --target antigravity --antigravity-profile "$prof"
+            python3 scripts/build-harness.py --target antigravity --antigravity-profile "$prof" --check
           done
           python3 scripts/build-harness.py
+          python3 scripts/build-harness.py --check
 
-      - name: Check prompt invariants across dist/claude and dist/opencode
+      - name: Check prompt invariants across dist/{claude,opencode,antigravity}
         run: bash scripts/check-prompt-invariants.sh
 
       - name: Run unit tests
@@ -65,7 +70,7 @@ jobs:
           python3 scripts/build-harness.py
           bash scripts/check-prompt-invariants.sh
 
-      - name: Publish root-flattened dist/claude and dist/opencode branches
+      - name: Publish root-flattened dist/{claude,opencode,antigravity} branches
         run: |
           set -euo pipefail
           source_sha="$(git rev-parse HEAD)"
@@ -111,3 +116,4 @@ jobs:
 
           publish_target claude
           publish_target opencode
+          publish_target antigravity
