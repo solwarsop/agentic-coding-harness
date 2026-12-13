@@ -3,22 +3,26 @@
 #
 # Runs each case in tests/prompt-ab/cases/ against two prompt sets (variants) on the same
 # fixture project, several times each, scores the sessions with fixed checks (each case's
-# check.sh) and reports pass-rates per check. Supports both OpenCode (Gemini / multi-provider)
-# and Claude Code runners, including cross-runner comparison on the exact same test suite.
+# check.sh) and reports pass-rates per check. Supports OpenCode (Gemini / multi-provider),
+# Antigravity (agy + Gemini), and Claude Code runners, including cross-runner comparison.
 # Results are resumable: a run with a score.json is never repeated, so rerunning the same
 # command after a usage-limit pause tops up.
 #
 # Usage:
 #   scripts/prompt-ab-test.sh list
 #   scripts/prompt-ab-test.sh run [--before <ref>] [--after <ref>] [--runs N] [--cases a,b]
-#                                 [--runner opencode|claude]
-#                                 [--before-runner opencode|claude] [--after-runner opencode|claude]
-#                                 [--profile <name>] [--model <provider/model[#variant]>]
+#                                 [--runner opencode|antigravity|claude]
+#                                 [--before-runner opencode|antigravity|claude]
+#                                 [--after-runner opencode|antigravity|claude]
+#                                 [--profile <name>] [--antigravity-profile <name>]
+#                                 [--model <provider/model[#variant]>]
 #                                 [--out DIR] [--dry-run]
 #   scripts/prompt-ab-test.sh report [--before <ref>] [--after <ref>] [--cases a,b]
-#                                    [--runner opencode|claude]
-#                                    [--before-runner opencode|claude] [--after-runner opencode|claude]
-#                                    [--profile <name>] [--model <provider/model[#variant]>]
+#                                    [--runner opencode|antigravity|claude]
+#                                    [--before-runner opencode|antigravity|claude]
+#                                    [--after-runner opencode|antigravity|claude]
+#                                    [--profile <name>] [--antigravity-profile <name>]
+#                                    [--model <provider/model[#variant]>]
 #                                    [--out DIR]
 #   scripts/prompt-ab-test.sh --help
 #   (use `--before origin/main` when local main may lag or differ from the remote)
@@ -130,9 +134,9 @@ extract_paths_from_ref() {
   fi
 }
 
-# materialise <ref> <dest> <target_runner> <opencode_profile>
+# materialise <ref> <dest> <target_runner> <opencode_profile> <antigravity_profile>
 materialise() {
-  local ref="$1" dest="$2" target_runner="$3" oc_profile="$4"
+  local ref="$1" dest="$2" target_runner="$3" oc_profile="$4" agy_profile="${5:-antigravity-gemini}"
   local stage="$tmp/stage-$(date +%s)-$RANDOM"
   mkdir -p "$stage" "$dest"
 
@@ -144,12 +148,37 @@ materialise() {
       --source-dir "$stage/src_repo" \
       --out-dir "$stage/dist" \
       --target "$target_runner" \
-      --opencode-profile "$oc_profile" >/dev/null
+      --opencode-profile "$oc_profile" \
+      --antigravity-profile "$agy_profile" >/dev/null
     cp -a "$stage/dist/$target_runner/." "$dest/"
   else
     extract_paths_from_ref "$ref" "$stage/legacy" "${legacy_variant_paths[@]}"
     if [[ "$target_runner" == "claude" ]]; then
       cp -a "$stage/legacy/." "$dest/"
+    elif [[ "$target_runner" == "antigravity" ]]; then
+      python3 "$root/scripts/build-harness.py" \
+        --source-dir "$root" \
+        --out-dir "$stage/base_dist" \
+        --target antigravity \
+        --antigravity-profile "$agy_profile" >/dev/null
+      cp -a "$stage/base_dist/antigravity/." "$dest/"
+      rm -rf "$dest/agents" "$dest/skills"
+      mkdir -p "$dest/agents"
+      [[ ! -d "$stage/legacy/skills" ]] || cp -a "$stage/legacy/skills" "$dest/skills"
+      [[ ! -d "$stage/legacy/scripts" ]] || cp -a "$stage/legacy/scripts/." "$dest/scripts/"
+      python3 - "$stage/legacy/agents" "$dest/agents" <<'PY'
+import pathlib, re, sys
+src, dst = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+for f in sorted(src.glob("*.md")):
+    txt = f.read_text(encoding="utf-8")
+    m = re.match(r"^---\n(.*?)\n---\n(.*)$", txt, re.S)
+    if not m:
+        continue
+    fm_lines, body = m.group(1).splitlines(), m.group(2)
+    kept = [ln for ln in fm_lines if ln.startswith(("name:", "description:"))]
+    kept.extend(["subagent: true", "mainAgent: true"])
+    (dst / f.name).write_text("---\n" + "\n".join(kept) + "\n---\n" + body, encoding="utf-8")
+PY
     else
       # Adapt a legacy pre-migration .claude ref onto OpenCode runtime scaffolding so
       # historical refs can even be evaluated under --runner opencode if requested.
@@ -204,19 +233,21 @@ ref_commit() {
   else git -C "$root" rev-parse --verify --quiet "$1^{commit}" || die "unknown ref: $1"; fi
 }
 
-# prepare_variant <label> <ref> <target_runner> <oc_profile> <cli_model> <out>
+# prepare_variant <label> <ref> <target_runner> <oc_profile> <cli_model> <out> [agy_profile]
 prepare_variant() {
-  local label="$1" ref="$2" target_runner="$3" oc_profile="$4" cli_model="$5" out="$6" file hashed
+  local label="$1" ref="$2" target_runner="$3" oc_profile="$4" cli_model="$5" out="$6" agy_profile="${7:-antigravity-gemini}" file hashed
+  local eff_profile="$oc_profile"
+  [[ "$target_runner" == "antigravity" ]] && eff_profile="$agy_profile"
   v_commit="$(ref_commit "$ref")"
   v_dir="$tmp/variant-$label"
-  materialise "$ref" "$v_dir" "$target_runner" "$oc_profile"
-  v_hash="$(variant_hash "$v_dir" "$target_runner" "$oc_profile" "$cli_model")"
+  materialise "$ref" "$v_dir" "$target_runner" "$oc_profile" "$agy_profile"
+  v_hash="$(variant_hash "$v_dir" "$target_runner" "$eff_profile" "$cli_model")"
   mkdir -p "$out/variants"
   file="$out/variants/$v_hash.json"
   hashed="$(cd "$v_dir" && { find agents -maxdepth 1 -type f -name '*.md'; find skills -type f; } 2>/dev/null | LC_ALL=C sort | jq -R . | jq -s .)"
   [[ -f "$file" ]] || echo '{"hash":"","refs":[],"files":[]}' >"$file"
   jq --arg h "$v_hash" --arg r "$ref" --arg c "$v_commit" --arg l "$label" \
-    --arg runner "$target_runner" --arg prof "$oc_profile" --arg mdl "$cli_model" --argjson f "$hashed" \
+    --arg runner "$target_runner" --arg prof "$eff_profile" --arg mdl "$cli_model" --argjson f "$hashed" \
     '.hash = $h | .runner = $runner | .profile = $prof | .model = $mdl | .files = $f
      | .refs = ((.refs + [{ref: $r, commit: $c, label: $l, runner: $runner}]) | unique)' "$file" >"$file.new"
   mv "$file.new" "$file"
@@ -486,6 +517,18 @@ if cfg_file.is_file():
 PY
 }
 
+# promote_antigravity_agent_primary <agents-dir> <agent-id>
+promote_antigravity_agent_primary() {
+  python3 - "$1" "$2" <<'PY'
+import pathlib, re, sys
+md_file = pathlib.Path(sys.argv[1]) / "agents" / f"{sys.argv[2]}.md"
+if md_file.is_file():
+    txt = md_file.read_text(encoding="utf-8")
+    txt = re.sub(r"(?m)^mainAgent:\s*false\s*$", "mainAgent: true", txt, count=1)
+    md_file.write_text(txt, encoding="utf-8")
+PY
+}
+
 # run_one <case> <label> <hash> <variant-dir> <ref> <commit> <target_runner> <cli_model> <k> <out>
 run_one() {
   local case="$1" label="$2" hash="$3" vdir="$4" ref="$5" commit="$6" target_runner="$7" cli_model="$8" k="$9" out="${10}"
@@ -514,6 +557,7 @@ run_one() {
 
   local harness_subdir=".claude"
   [[ "$target_runner" == "opencode" ]] && harness_subdir=".opencode"
+  [[ "$target_runner" == "antigravity" ]] && harness_subdir=".agents"
 
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/prompt-ab.XXXXXX")"
   export GIT_AUTHOR_NAME=fixture GIT_AUTHOR_EMAIL=fixture@example.invalid
@@ -532,6 +576,8 @@ run_one() {
     cp -a "$vdir/." "$harness_subdir/"
     if [[ "$target_runner" == "opencode" && "$AGENT" != "skill" ]]; then
       promote_opencode_agent_primary "$harness_subdir" "$AGENT"
+    elif [[ "$target_runner" == "antigravity" && "$AGENT" != "skill" ]]; then
+      promote_antigravity_agent_primary "$harness_subdir" "$AGENT"
     fi
     git add -A
     git commit -qm "add $harness_subdir"
@@ -607,6 +653,45 @@ run_one() {
       "$rundir/raw/session.json" \
       "$rundir/raw/result.txt" \
       "$result"
+  elif [[ "$target_runner" == "antigravity" ]]; then
+    local agy_meta
+    agy_meta="$(
+      env -u GH_TOKEN -u GITHUB_TOKEN -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN \
+        GH_CONFIG_DIR="$ghcfg" RUN_DIR="$rundir" PATH="$ab/gh-stub:$PATH" \
+        python3 "$root/scripts/prompt-ab-antigravity.py" \
+          --scratch "$scratch" \
+          --rundir "$rundir" \
+          --prompt-file "$casedir/prompt.md" \
+          --agent "$AGENT" \
+          --model "$cli_model" \
+          --timeout "${PROMPT_AB_TIMEOUT:-1200}"
+    )" || rc=$?
+    if { cat "$rundir/raw/stderr.txt"; cat "$rundir/raw/transcript.jsonl"; } 2>/dev/null | grep -Eiq "$pause_re"; then
+      limit=1
+    fi
+    local timed_out agy_is_err agy_sub
+    timed_out="$(jq -r '.timed_out // false' <<<"$agy_meta" 2>/dev/null || echo false)"
+    agy_is_err="$(jq -r '.is_error // false' <<<"$agy_meta" 2>/dev/null || echo false)"
+    agy_sub="$(jq -r '.subtype // ""' <<<"$agy_meta" 2>/dev/null || echo "")"
+    if [[ "$timed_out" == "true" ]]; then
+      err=timeout
+    elif [[ "$agy_sub" == no_result_exit_* ]]; then
+      cleanup_scratch "$scratch"
+      if ((limit)); then
+        pause "$rundir" "$msg" "no result event (agy); rate/quota limit wording"
+      else
+        pause "$rundir" "$msg" "no result event ($agy_sub)"
+      fi
+    elif [[ "$agy_is_err" == "true" ]]; then
+      if ((limit)); then
+        cleanup_scratch "$scratch"
+        pause "$rundir" "$msg" "agy error ($agy_sub); rate/quota limit wording"
+      fi
+      err="${agy_sub:-error}"
+    elif [[ ! -s "$rundir/raw/result.txt" ]] && ((limit)); then
+      cleanup_scratch "$scratch"
+      pause "$rundir" "$msg" "empty result with rate/quota limit wording"
+    fi
   else
     local prompt_text
     prompt_text="$(cat "$casedir/prompt.md")"
@@ -713,15 +798,16 @@ cleanup_scratch() { [[ "${PROMPT_AB_KEEP:-}" == 1 ]] || rm -rf "$1"; }
 
 parse_opts() {
   before=main after=HEAD runs=3 out="$ab/results" cases="" dry=0
-  runner=claude before_runner="" after_runner="" profile="gemini-api" cli_model=""
+  runner=claude before_runner="" after_runner="" profile="gemini-api" agy_profile="antigravity-gemini" cli_model=""
   while (($#)); do
     case "$1" in
       --before) before="${2:?--before needs a ref}"; shift 2 ;;
       --after) after="${2:?--after needs a ref}"; shift 2 ;;
-      --runner) runner="${2:?--runner needs opencode|claude}"; shift 2 ;;
-      --before-runner) before_runner="${2:?--before-runner needs opencode|claude}"; shift 2 ;;
-      --after-runner) after_runner="${2:?--after-runner needs opencode|claude}"; shift 2 ;;
+      --runner) runner="${2:?--runner needs opencode|antigravity|claude}"; shift 2 ;;
+      --before-runner) before_runner="${2:?--before-runner needs opencode|antigravity|claude}"; shift 2 ;;
+      --after-runner) after_runner="${2:?--after-runner needs opencode|antigravity|claude}"; shift 2 ;;
       --profile) profile="${2:?--profile needs a profile name}"; shift 2 ;;
+      --antigravity-profile) agy_profile="${2:?--antigravity-profile needs a profile name}"; shift 2 ;;
       --model) cli_model="${2:?--model needs a model ID}"; shift 2 ;;
       --runs) runs="${2:?--runs needs a number}"; shift 2 ;;
       --cases) cases="${2:?--cases needs a list}"; shift 2 ;;
@@ -734,7 +820,7 @@ parse_opts() {
   before_runner="${before_runner:-$runner}"
   after_runner="${after_runner:-$runner}"
   for r in "$before_runner" "$after_runner"; do
-    [[ "$r" == "claude" || "$r" == "opencode" ]] || die "invalid runner '$r' (expected opencode or claude)"
+    [[ "$r" == "claude" || "$r" == "opencode" || "$r" == "antigravity" ]] || die "invalid runner '$r' (expected opencode, antigravity, or claude)"
   done
   [[ "$runs" =~ ^[1-9][0-9]*$ ]] || die "--runs must be a positive integer"
   mkdir -p "$out"
@@ -765,7 +851,7 @@ cmd_run() {
   local labels=(before after) refs=("$before" "$after") runners=("$before_runner" "$after_runner")
   local hashes=() dirs=() commits=() i k
   for i in 0 1; do
-    prepare_variant "${labels[i]}" "${refs[i]}" "${runners[i]}" "$profile" "$cli_model" "$out"
+    prepare_variant "${labels[i]}" "${refs[i]}" "${runners[i]}" "$profile" "$cli_model" "$out" "$agy_profile"
     hashes+=("$v_hash"); dirs+=("$v_dir"); commits+=("$v_commit")
     printf 'variant %s: %s (%s) runner=%s hash=%s\n' "${labels[i]}" "${refs[i]}" "${v_commit:0:12}" "${runners[i]}" "$v_hash"
   done
@@ -893,8 +979,8 @@ PY
 cmd_report() {
   parse_opts "$@"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/prompt-ab-variants.XXXXXX")"
-  prepare_variant before "$before" "$before_runner" "$profile" "$cli_model" "$out"; local bh="$v_hash"
-  prepare_variant after "$after" "$after_runner" "$profile" "$cli_model" "$out"; local ah="$v_hash"
+  prepare_variant before "$before" "$before_runner" "$profile" "$cli_model" "$out" "$agy_profile"; local bh="$v_hash"
+  prepare_variant after "$after" "$after_runner" "$profile" "$cli_model" "$out" "$agy_profile"; local ah="$v_hash"
   report_for "$bh" "$ah" "$before" "$after" "$before_runner" "$after_runner" "$out" "$cases"
 }
 

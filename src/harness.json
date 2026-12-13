@@ -97,6 +97,24 @@
     "model-agnostic": {
       "target": "opencode",
       "tiers": {}
+    },
+    "antigravity-gemini": {
+      "target": "antigravity",
+      "tiers": {
+        "reasoning": { "model": "pro", "effort": "high" },
+        "coding": { "model": "pro", "effort": "low" },
+        "fast": { "model": "flash", "effort": "low" },
+        "writing": { "model": "flash", "effort": "high" }
+      }
+    },
+    "antigravity-inherit": {
+      "target": "antigravity",
+      "tiers": {
+        "reasoning": { "model": "inherit" },
+        "coding": { "model": "inherit" },
+        "fast": { "model": "inherit" },
+        "writing": { "model": "inherit" }
+      }
     }
   },
   "path_classes": {
@@ -136,6 +154,7 @@
       "git push*",
       "git ls-remote*",
       "git worktree list*",
+      "git worktree add*",
       "git worktree remove*",
       "gh repo view*",
       "gh pr create --draft*",
@@ -166,6 +185,7 @@
       "bash scripts/*",
       "bash tests/*",
       "opencode *",
+      "agy *",
       "ruff*",
       "pytest*",
       "pyright*",

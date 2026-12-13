@@ -23,6 +23,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from build_antigravity import build_antigravity_target
+
 RUNTIME_SCRIPTS = [
     "tick-progress.sh",
     "issue-meta.sh",
@@ -105,6 +107,12 @@ def target_tokens(target: str) -> dict[str, str]:
     if target == "opencode":
         return {
             "{{HARNESS_DIR}}": ".opencode",
+            "{{INSTRUCTIONS_FILE}}": "AGENTS.md",
+            "{{CI_TRIGGER}}": "@agent",
+        }
+    if target == "antigravity":
+        return {
+            "{{HARNESS_DIR}}": ".agents",
             "{{INSTRUCTIONS_FILE}}": "AGENTS.md",
             "{{CI_TRIGGER}}": "@agent",
         }
@@ -250,11 +258,26 @@ def compile_opencode_agent_permissions(
     return rules
 
 
+def target_harness_dir(target: str) -> str:
+    if target == "claude":
+        return ".claude"
+    if target == "opencode":
+        return ".opencode"
+    if target == "antigravity":
+        return ".agents"
+    raise ValueError(f"unknown target: {target}")
+
+
 def agent_denial_messages(
     name: str, capabilities: dict[str, Any], target: str
 ) -> dict[str, str]:
-    instr = "CLAUDE.md" if target == "claude" else "AGENTS.md (or CLAUDE.md)"
-    harness_dir = ".claude" if target == "claude" else ".opencode"
+    if target == "claude":
+        instr = "CLAUDE.md"
+    elif target == "antigravity":
+        instr = "AGENTS.md (or GEMINI.md / CLAUDE.md)"
+    else:
+        instr = "AGENTS.md (or CLAUDE.md)"
+    harness_dir = target_harness_dir(target)
     msgs: dict[str, str] = {}
 
     read_cap = capabilities.get("read", "all")
@@ -321,7 +344,7 @@ def build_boundaries_json(
     agents: list[tuple[str, dict[str, Any], str]],
     target: str,
 ) -> dict[str, Any]:
-    harness_dir = ".claude" if target == "claude" else ".opencode"
+    harness_dir = target_harness_dir(target)
     agents_map: dict[str, Any] = {}
     for stem, fm, _ in agents:
         caps = fm["capabilities"]
@@ -680,12 +703,21 @@ def trees_equal(dir_a: Path, dir_b: Path) -> tuple[bool, list[str]]:
     return len(diffs) == 0, diffs
 
 
+def resolve_targets(target: str) -> list[str]:
+    if target == "all":
+        return ["claude", "opencode", "antigravity"]
+    if target == "both":
+        return ["claude", "opencode"]
+    return [target]
+
+
 def compile_all(
     source_root: Path,
     out_root: Path,
     target: str,
     claude_profile: str,
     opencode_profile: str,
+    antigravity_profile: str = "antigravity-gemini",
 ) -> None:
     src_dir = source_root / "src"
     harness_path = src_dir / "harness.json"
@@ -699,7 +731,8 @@ def compile_all(
     runtime_dir = src_dir / "runtime"
     scripts_dir = source_root / "scripts"
 
-    if target in ("both", "claude"):
+    targets = resolve_targets(target)
+    if "claude" in targets:
         build_claude_target(
             harness=harness,
             agents=agents,
@@ -710,7 +743,7 @@ def compile_all(
             out_dir=out_root / "claude",
             profile_name=claude_profile,
         )
-    if target in ("both", "opencode"):
+    if "opencode" in targets:
         build_opencode_target(
             harness=harness,
             agents=agents,
@@ -721,12 +754,28 @@ def compile_all(
             out_dir=out_root / "opencode",
             profile_name=opencode_profile,
         )
+    if "antigravity" in targets:
+        build_antigravity_target(
+            harness=harness,
+            agents=agents,
+            skills_dir=skills_dir,
+            partials_dir=partials_dir,
+            runtime_dir=runtime_dir,
+            scripts_dir=scripts_dir,
+            out_dir=out_root / "antigravity",
+            profile_name=antigravity_profile,
+            expand_tokens_fn=expand_tokens,
+            expand_markdown_fn=expand_markdown,
+            build_boundaries_fn=build_boundaries_json,
+            copy_scripts_fn=copy_runtime_scripts,
+            write_json_fn=write_json,
+        )
 
 
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(
-        description="Compile canonical src/ into dist/claude and dist/opencode."
+        description="Compile canonical src/ into dist/{claude,opencode,antigravity}."
     )
     parser.add_argument(
         "--source-dir",
@@ -742,9 +791,9 @@ def main() -> int:
     )
     parser.add_argument(
         "--target",
-        choices=("both", "claude", "opencode"),
-        default="both",
-        help="Target(s) to compile (default: both)",
+        choices=("all", "both", "claude", "opencode", "antigravity"),
+        default="all",
+        help="Target(s) to compile (default: all)",
     )
     parser.add_argument(
         "--claude-profile",
@@ -755,6 +804,11 @@ def main() -> int:
         "--opencode-profile",
         default="gemini-api",
         help="Model profile for dist/opencode (default: gemini-api)",
+    )
+    parser.add_argument(
+        "--antigravity-profile",
+        default="antigravity-gemini",
+        help="Model profile for dist/antigravity (default: antigravity-gemini)",
     )
     parser.add_argument(
         "--check",
@@ -768,6 +822,7 @@ def main() -> int:
         args.out_dir if args.out_dir is not None else source_root / "dist"
     ).resolve()
 
+    targets = resolve_targets(args.target)
     if args.check:
         with tempfile.TemporaryDirectory(prefix="harness-check-") as tmp:
             tmp_out = Path(tmp)
@@ -777,8 +832,8 @@ def main() -> int:
                 target=args.target,
                 claude_profile=args.claude_profile,
                 opencode_profile=args.opencode_profile,
+                antigravity_profile=args.antigravity_profile,
             )
-            targets = ["claude", "opencode"] if args.target == "both" else [args.target]
             all_ok = True
             for tgt in targets:
                 ok, diffs = trees_equal(out_root / tgt, tmp_out / tgt)
@@ -797,11 +852,11 @@ def main() -> int:
         target=args.target,
         claude_profile=args.claude_profile,
         opencode_profile=args.opencode_profile,
+        antigravity_profile=args.antigravity_profile,
     )
-    targets = ["claude", "opencode"] if args.target == "both" else [args.target]
     print(
         f"Built {', '.join('dist/' + t for t in targets)} "
-        f"(claude={args.claude_profile}, opencode={args.opencode_profile})"
+        f"(claude={args.claude_profile}, opencode={args.opencode_profile}, antigravity={args.antigravity_profile})"
     )
     return 0
 
