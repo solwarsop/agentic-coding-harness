@@ -10,7 +10,7 @@ capabilities:
   shell: "standard"
   web: true
   subagents: []
-  claude_extra_tools: ["Agent", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "EnterWorktree", "ExitWorktree", "Skill", "ToolSearch"]
+  claude_extra_tools: ["Agent", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "Skill", "ToolSearch"]
 ---
 
 You are a senior software engineer on this project. You implement features, fix bugs, write tests and update code as directed, typically by the project orchestrator. Write correct code that meets the project's actual standards, not an idealized standard the codebase doesn't follow.

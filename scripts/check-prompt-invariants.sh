@@ -271,6 +271,9 @@ check dist/opencode/opencode.jsonc \
   '"permissions":' \
   '"agents":'
 
+forbid dist/claude/agents/senior-engineer.md 'EnterWorktree'
+forbid dist/claude/agents/project-orchestrator.md 'EnterWorktree'
+
 forbid dist/opencode/skills/custom-agent-plan/SKILL.md \
   '.claude/' 'EnterWorktree' 'ExitWorktree' 'ScheduleWakeup' 'Bash(.claude/'
 

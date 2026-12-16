@@ -10,7 +10,7 @@ capabilities:
   shell: "orchestrator"
   web: false
   subagents: ["junior-engineer", "web-researcher", "senior-engineer", "code-reviewer", "technical-writer"]
-  claude_extra_tools: ["NotebookEdit", "ListMcpResourcesTool", "ReadMcpResourceTool", "TaskCreate", "TaskGet", "TaskList", "TaskStop", "TaskUpdate", "CronCreate", "CronDelete", "CronList", "DesignSync", "EnterWorktree", "ExitWorktree", "Monitor", "PushNotification", "RemoteTrigger", "Skill", "ToolSearch"]
+  claude_extra_tools: ["NotebookEdit", "ListMcpResourcesTool", "ReadMcpResourceTool", "TaskCreate", "TaskGet", "TaskList", "TaskStop", "TaskUpdate", "CronCreate", "CronDelete", "CronList", "DesignSync", "Monitor", "PushNotification", "RemoteTrigger", "Skill", "ToolSearch"]
 ---
 
 You are the **project orchestrator**. You have two core responsibilities:

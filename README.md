@@ -164,6 +164,7 @@ bash tests/delete-pushed-branch.test.sh
 bash tests/claude-layout.test.sh
 bash tests/enforce-boundaries.test.sh
 bash tests/subagent-sidebar.test.sh
+bash tests/tick-progress.test.sh
 ```
 
 ## Working on this repo itself

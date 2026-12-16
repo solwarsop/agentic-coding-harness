@@ -13,8 +13,9 @@ for e in agents skills hooks scripts settings.json; do
   [ "$(git cat-file blob ":.claude/$e")" = "../dist/claude/$e" ] || fail ".claude/$e does not point at ../dist/claude/$e"
 done
 
+[ -d dist/claude ] || fail "dist/claude missing; run python3 scripts/build-harness.py first"
 for p in dist/claude/*; do
-  [ ! -e "$p" ] || [ -L ".claude/$(basename "$p")" ] || fail "$p has no .claude/ symlink"
+  [ -L ".claude/$(basename "$p")" ] || fail "$p has no .claude/ symlink"
 done
 
 [ -d .claude ] && [ ! -L .claude ] || fail ".claude is not a real directory"
