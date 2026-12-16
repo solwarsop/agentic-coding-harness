@@ -35,7 +35,7 @@
 # GH_CONFIG_DIR, no GitHub tokens and the offline gh stub first on PATH; real model usage is billed.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd -P "$(dirname "$0")/.." && pwd -P)"
 ab="$root/tests/prompt-ab"
 variant_paths=(agents skills scripts hooks settings.json)
 

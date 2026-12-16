@@ -50,7 +50,7 @@ This coordinating session works in one disposable worktree; every dispatched sub
 
 ## Helper script paths
 
-Helper scripts (`tick-progress.sh`, `issue-meta.sh`, `pr-new-comments.sh`) live in the harness's `scripts/` directory, which must sit at `.claude/` in the project (the `.claude -> .` symlink in this repo; a `.claude` submodule checked out with `submodules: true` in a consuming repo). Use `../../scripts/<script>` from the task worktree (the normal case) or `.claude/scripts/<script>` from the project root (always in CI). The literal path is the first word of the command (no variables, no `cd ... &&`, no `bash` prefix) so `settings.json` allow rules and the CI `--allowedTools "Bash(.claude/scripts/*)"` still match.
+Helper scripts (`tick-progress.sh`, `issue-meta.sh`, `pr-new-comments.sh`) live in the harness's `scripts/` directory, which must sit at `.claude/` in the project (in this repo, a committed `.claude/` directory whose `agents`, `skills`, `hooks`, `scripts` and `settings.json` are relative symlinks to the repo-root entries; a `.claude` submodule checked out with `submodules: true` in a consuming repo). Use `../../scripts/<script>` from the task worktree (the normal case) or `.claude/scripts/<script>` from the project root (always in CI). The literal path is the first word of the command (no variables, no `cd ... &&`, no `bash` prefix) so `settings.json` allow rules and the CI `--allowedTools "Bash(.claude/scripts/*)"` still match.
 
 ## Pre-post comment check
 
