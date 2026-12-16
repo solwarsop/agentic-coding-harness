@@ -116,6 +116,11 @@ cases=(
   "worktree coordinator /tmp scratch write allowed|||/repo/.claude/worktrees/wt1|/repo/.opencode/worktrees/wt1|Write|write|/tmp/feat-1/pr_body.md||allow"
   "worktree coordinator plans edit allowed|||/repo/.claude/worktrees/wt1|/repo/.opencode/worktrees/wt1|Edit|edit|WORKTREE/plans/OPEN_WORK.md||allow"
   "worktree coordinator docs edit allowed|||/repo/.claude/worktrees/wt1|/repo/.opencode/worktrees/wt1|Edit|edit|WORKTREE/docs/guide.md||allow"
+  # Fail-closed: a subagent without a boundaries rule gets the same worktree guard
+  "unruled subagent worktree source edit denied|general-purpose|ag_9|/repo/.claude/worktrees/wt1|/repo/.opencode/worktrees/wt1|Edit|edit|WORKTREE/textstats/core.py||deny"
+  "unruled subagent worktree /tmp write allowed|general-purpose|ag_9|/repo/.claude/worktrees/wt1|/repo/.opencode/worktrees/wt1|Write|write|/tmp/feat-1/notes.md||allow"
+  "unruled subagent worktree docs write allowed|general-purpose|ag_9|/repo/.claude/worktrees/wt1|/repo/.opencode/worktrees/wt1|Write|write|WORKTREE/docs/guide.md||allow"
+  "unruled subagent normal repo edit allowed|general-purpose|ag_9|/repo|/repo|Edit|edit|/repo/textstats/core.py||allow"
   "normal repo root primary edit allowed (small-task exception)|||/repo|/repo|Edit|edit|/repo/textstats/core.py||allow"
 
   # Progress PR Comment Guard
@@ -182,6 +187,7 @@ const rows: Array<{
   command: string
   pattern?: string
   targetSubagent?: string
+  skillActive?: boolean
   wantAllowed: boolean
 }> = JSON.parse(process.argv[2]!)
 
@@ -196,6 +202,7 @@ for (const r of rows) {
     command: r.command || undefined,
     pattern: r.pattern,
     targetSubagent: r.targetSubagent,
+    skillActive: r.skillActive,
   })
   if (res.allowed === r.wantAllowed) {
     console.log(`ok   [opencode] ${r.label}`)
@@ -246,10 +253,82 @@ oc_json="$(jq -c '. + [
   {label: "glob for **/*.md allowed for orchestrator", agent: "project-orchestrator", isPrimary: false, cwd: "/repo", action: "glob", path: ".", pattern: "**/*.md", command: "", wantAllowed: true},
   {label: "worktree coordinator relative source edit denied", agent: "build", isPrimary: true, cwd: "/repo/.opencode/worktrees/wt1", action: "edit", path: "textstats/core.py", command: "", wantAllowed: false},
   {label: "orchestrator allowed subagent junior-engineer", agent: "project-orchestrator", isPrimary: false, cwd: "/repo", action: "subagent", path: "", command: "", targetSubagent: "junior-engineer", wantAllowed: true},
-  {label: "senior-engineer denied spawning subagent", agent: "senior-engineer", isPrimary: false, cwd: "/repo", action: "subagent", path: "", command: "", targetSubagent: "junior-engineer", wantAllowed: false}
+  {label: "senior-engineer denied spawning subagent", agent: "senior-engineer", isPrimary: false, cwd: "/repo", action: "subagent", path: "", command: "", targetSubagent: "junior-engineer", wantAllowed: false},
+  {label: "orchestrator denied spawning general", agent: "project-orchestrator", isPrimary: false, cwd: "/repo", action: "subagent", path: "", command: "", targetSubagent: "general", wantAllowed: false},
+  {label: "orchestrator denied spawning explore", agent: "project-orchestrator", isPrimary: false, cwd: "/repo", action: "subagent", path: "", command: "", targetSubagent: "explore", wantAllowed: false},
+  {label: "liaison denied spawning general", agent: "liaison", isPrimary: true, cwd: "/repo", action: "subagent", path: "", command: "", targetSubagent: "general", skillActive: true, wantAllowed: false},
+  {label: "unruled agent denied spawning explore", agent: "other", isPrimary: false, cwd: "/repo", action: "subagent", path: "", command: "", targetSubagent: "explore", wantAllowed: false},
+  {label: "liaison allowed spawning project-orchestrator", agent: "liaison", isPrimary: true, cwd: "/repo", action: "subagent", path: "", command: "", targetSubagent: "project-orchestrator", skillActive: true, wantAllowed: true},
+  {label: "general (builtin) worktree source edit denied", agent: "general", isPrimary: false, cwd: "/repo/.opencode/worktrees/wt1", action: "edit", path: "textstats/core.py", command: "", wantAllowed: false},
+  {label: "explore (builtin) worktree source edit denied", agent: "explore", isPrimary: false, cwd: "/repo/.opencode/worktrees/wt1", action: "edit", path: "textstats/core.py", command: "", wantAllowed: false},
+  {label: "general (builtin) worktree /tmp write allowed", agent: "general", isPrimary: false, cwd: "/repo/.opencode/worktrees/wt1", action: "write", path: "/tmp/x/notes.md", command: "", wantAllowed: true},
+  {label: "explore (builtin) worktree docs write allowed", agent: "explore", isPrimary: false, cwd: "/repo/.opencode/worktrees/wt1", action: "write", path: "docs/guide.md", command: "", wantAllowed: true},
+  {label: "liaison read python skill active denied", agent: "liaison", isPrimary: true, cwd: "/repo", action: "read", path: "/repo/textstats/core.py", command: "", skillActive: true, wantAllowed: false},
+  {label: "liaison read python skill inactive allowed", agent: "liaison", isPrimary: true, cwd: "/repo", action: "read", path: "/repo/textstats/core.py", command: "", skillActive: false, wantAllowed: true},
+  {label: "liaison read markdown skill active allowed", agent: "liaison", isPrimary: true, cwd: "/repo", action: "read", path: "/repo/README.md", command: "", skillActive: true, wantAllowed: true},
+  {label: "liaison shell cat source skill active denied", agent: "liaison", isPrimary: true, cwd: "/repo", action: "shell", path: "", command: "cat textstats/core.py", skillActive: true, wantAllowed: false},
+  {label: "liaison worktree source edit skill active denied", agent: "liaison", isPrimary: true, cwd: "/repo/.opencode/worktrees/wt1", action: "edit", path: "textstats/core.py", command: "", skillActive: true, wantAllowed: false},
+  {label: "liaison worktree source edit skill inactive denied", agent: "liaison", isPrimary: true, cwd: "/repo/.opencode/worktrees/wt1", action: "edit", path: "textstats/core.py", command: "", skillActive: false, wantAllowed: false},
+  {label: "liaison worktree /tmp write skill active allowed", agent: "liaison", isPrimary: true, cwd: "/repo/.opencode/worktrees/wt1", action: "write", path: "/tmp/feat-1/pr_body.md", command: "", skillActive: true, wantAllowed: true}
 ]' <<<"$oc_json")"
 
 if ! run_ts "$tmp/run-oc-tests.ts" "$oc_json"; then
+  fail=1
+fi
+
+# 3. OpenCode worktree-tool guard (#178): subagents may not create, remove or move worktrees.
+cat >"$tmp/run-wt-tests.ts" <<'TS'
+import { loadBoundaries, prunedToolsForAgent } from "EVAL_PATH"
+import { worktreeToolDenial } from "WT_PATH"
+
+const b = loadBoundaries("BOUNDARIES_PATH")
+const create = 'const wt = await tools.opencode.worktree_create({ name: "x" })'
+const move = 'await tools.opencode.session.move({ directory: "/x" })'
+const remove = 'await tools.opencode.worktree_remove({ directory: "/x" })'
+const cases: Array<[string, string, string, Record<string, unknown>, boolean]> = [
+  ["senior-engineer execute worktree_create denied", "senior-engineer", "execute", { code: create }, true],
+  ["senior-engineer execute session.move denied", "senior-engineer", "execute", { code: move }, true],
+  ["senior-engineer execute worktree_remove denied", "senior-engineer", "execute", { code: remove }, true],
+  ["senior-engineer direct worktree_create denied", "senior-engineer", "worktree_create", {}, true],
+  ["senior-engineer nested opencode_worktree_remove denied", "senior-engineer", "opencode_worktree_remove", {}, true],
+  ["senior-engineer direct session move denied", "senior-engineer", "opencode_session_move", {}, true],
+  ["senior-engineer execute benign code allowed", "senior-engineer", "execute", { code: "return 1 + 1" }, false],
+  ["unruled general execute worktree_create denied", "general", "execute", { code: create }, true],
+  ["liaison execute worktree_create allowed", "liaison", "execute", { code: create }, false],
+  ["liaison direct worktree tool allowed", "liaison", "worktree_create", {}, false],
+  ["build (hidden primary) execute worktree_create allowed", "build", "execute", { code: create }, false],
+]
+let failed = 0
+for (const [label, agent, tool, input, wantDeny] of cases) {
+  const denied = worktreeToolDenial(b, agent, tool, input) !== undefined
+  if (denied === wantDeny) console.log(`ok   [opencode] ${label}`)
+  else {
+    console.log(`FAIL [opencode] ${label} (denied=${denied})`)
+    failed = 1
+  }
+}
+const tools = ["read", "grep", "webfetch", "worktree_create", "opencode_worktree_remove"]
+const pruneChecks: Array<[string, string, boolean | undefined, string[]]> = [
+  ["senior-engineer pruned of worktree tools", "senior-engineer", undefined, ["worktree_create", "opencode_worktree_remove"]],
+  ["liaison skill inactive pruned of nothing", "liaison", false, []],
+  ["liaison skill active pruned of grep and webfetch only", "liaison", true, ["grep", "webfetch"]],
+]
+for (const [label, agent, active, want] of pruneChecks) {
+  const got = prunedToolsForAgent(b, agent, tools, active).sort()
+  if (JSON.stringify(got) === JSON.stringify([...want].sort())) console.log(`ok   [opencode] ${label}`)
+  else {
+    console.log(`FAIL [opencode] ${label} (got ${JSON.stringify(got)})`)
+    failed = 1
+  }
+}
+process.exit(failed)
+TS
+sed -i.bak \
+  -e "s|EVAL_PATH|$opencode_eval|g" \
+  -e "s|WT_PATH|$root/dist/opencode/plugins/enforce-boundaries/worktree-tools.ts|g" \
+  -e "s|BOUNDARIES_PATH|$opencode_boundaries|g" \
+  "$tmp/run-wt-tests.ts"
+if ! run_ts "$tmp/run-wt-tests.ts"; then
   fail=1
 fi
 
