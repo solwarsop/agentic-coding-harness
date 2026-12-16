@@ -41,7 +41,7 @@ jobs:
           bash tests/pr-new-comments.test.sh
           bash tests/delete-pushed-branch.test.sh
           bash tests/tick-progress.test.sh
-          bash tests/claude-layout.test.sh
+          bash tests/harness-layout.test.sh
           bash tests/enforce-boundaries.test.sh
           bash tests/subagent-sidebar.test.sh
 
