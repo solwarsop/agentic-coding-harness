@@ -2,7 +2,7 @@
 name: "liaison"
 description: "Default primary agent for OpenCode. Talks to the user, runs the custom-agent-plan workflow for code-changing requests, and otherwise behaves as a normal general assistant."
 tier: liaison
-color: cyan
+color: purple
 targets: ["opencode"]
 mode: primary
 skill_scoped: true

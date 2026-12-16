@@ -21,7 +21,7 @@ import stat
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 RUNTIME_SCRIPTS = [
     "tick-progress.sh",
@@ -198,7 +198,7 @@ def compile_opencode_agent_permissions(
         rule("read", "/tmp/*", "allow")
         rule("read", "/private/tmp/*", "allow")
 
-    write_cap = [] if skill_scoped else capabilities.get("write", "none")
+    write_cap: Any = [] if skill_scoped else capabilities.get("write", "none")
     if write_cap == "none":
         rule("edit", "*", "deny")
     elif isinstance(write_cap, list):
@@ -240,6 +240,9 @@ def compile_opencode_agent_permissions(
     if shell_cap == "none":
         rule("shell", "*", "deny")
 
+    if skill_scoped:
+        return rules
+
     if capabilities.get("web", False):
         rule("webfetch", "*", "allow")
         rule("websearch", "*", "allow")
@@ -256,11 +259,17 @@ def compile_opencode_agent_permissions(
 
 
 def agent_denial_messages(
-    name: str, capabilities: dict[str, Any], target: str
+    name: str,
+    capabilities: dict[str, Any],
+    target: str,
+    skill_scoped: bool = False,
 ) -> dict[str, str]:
     instr = "CLAUDE.md" if target == "claude" else "AGENTS.md (or CLAUDE.md)"
     harness_dir = ".claude" if target == "claude" else ".opencode"
     msgs: dict[str, str] = {}
+    # A skill-scoped agent can only dispatch the orchestrator while its skill runs.
+    reader = "project-orchestrator" if skill_scoped else "junior-engineer"
+    web_agent = "project-orchestrator" if skill_scoped else "web-researcher"
 
     read_cap = capabilities.get("read", "all")
     write_cap = capabilities.get("write", "none")
@@ -277,7 +286,7 @@ def agent_denial_messages(
     if read_cap == ["markdown", "docs", "plans"]:
         msgs["read"] = (
             f"{name} must not read source directly ({harness_dir}/agents/{name}.md) — "
-            "it reads Markdown, docs/, and plans/ only. Dispatch junior-engineer and work from its summary."
+            f"it reads Markdown, docs/, and plans/ only. Dispatch {reader} and work from its summary."
         )
     elif read_cap == "none":
         msgs["read"] = f"{name} must not read repository files."
@@ -317,11 +326,11 @@ def agent_denial_messages(
     elif shell_cap == "orchestrator":
         msgs["shell"] = (
             f"{name} must not read or mutate source files via shell ({harness_dir}/agents/{name}.md) — "
-            "dispatch junior-engineer to read source or senior-engineer for code changes."
+            f"dispatch {reader} to read source or senior-engineer for code changes."
         )
 
     if not capabilities.get("web", False):
-        msgs["web"] = f"{name} has no web access — dispatch web-researcher instead."
+        msgs["web"] = f"{name} has no web access — dispatch {web_agent} instead."
 
     return msgs
 
@@ -349,7 +358,9 @@ def build_boundaries_json(
             "shell": caps.get("shell", "standard"),
             "web": bool(caps.get("web", False)),
             "subagents": list(caps.get("subagents", [])),
-            "messages": agent_denial_messages(stem, caps, target),
+            "messages": agent_denial_messages(
+                stem, caps, target, fm.get("skill_scoped") is True
+            ),
         }
         if fm.get("skill_scoped") is True:
             agents_map[stem]["skill_scoped"] = True
@@ -689,13 +700,20 @@ def load_canonical_agents(agents_dir: Path) -> list[tuple[str, dict[str, Any], s
         if (
             not isinstance(targets, list)
             or not targets
-            or any(t not in ALL_TARGETS for t in targets)
+            or any(t not in ALL_TARGETS for t in cast("list[Any]", targets))
         ):
             raise ValueError(
                 f"{path}: 'targets' must be a non-empty list of {ALL_TARGETS}"
             )
         if fm.get("mode", "subagent") not in ("primary", "subagent"):
             raise ValueError(f"{path}: 'mode' must be 'primary' or 'subagent'")
+        skill_scoped = fm.get("skill_scoped", False)
+        if not isinstance(skill_scoped, bool):
+            raise TypeError(f"{path}: 'skill_scoped' must be a boolean")
+        if skill_scoped and (fm.get("mode") != "primary" or targets != ["opencode"]):
+            raise ValueError(
+                f"{path}: 'skill_scoped' requires mode 'primary' and targets ['opencode']"
+            )
         items.append((stem, fm, body))
     if not items:
         raise ValueError(f"no agent definitions found in {agents_dir}")

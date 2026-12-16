@@ -292,6 +292,7 @@ for builtin in plan general explore; do
 done
 check dist/opencode/agents/liaison.md 'mode: primary' 'custom-agent-plan'
 check dist/opencode/plugins/enforce-boundaries/boundaries.json '"denied_subagents"' '"skill_scoped": true' '"primary_agents"'
+forbid dist/opencode/agents/liaison.md 'action: "webfetch"' 'action: "subagent"'
 if [ -e "$root/dist/claude/agents/liaison.md" ]; then
   printf 'UNEXPECTED dist/claude/agents/liaison.md: liaison is OpenCode-only\n'
   missing=1

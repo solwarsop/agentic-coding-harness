@@ -7,7 +7,7 @@ Run the planning and implementation workflow for the user's task. Follow the pha
 
 ## Roles
 
-The **liaison** is the session running this skill (the `liaison` primary agent in OpenCode, the main session in Claude Code). It owns the user and PR side: comments, gates, Progress, worktree, branch and PR mechanics, the Phase 3 dispatch loop, and running `issue-meta.sh` with the tags it is given. It never reads source, diagnoses, triages findings, or edits code or plans. `project-orchestrator` owns every judgement call: diagnosis, planning, classifying and routing findings, deciding follow-ups.
+The **liaison** is the session running this skill (the `liaison` primary agent in OpenCode, the main session in Claude Code). It owns the user and PR side: comments, gates, Progress, worktree, branch and PR mechanics, the Phase 3 dispatch loop, and running `issue-meta.sh` with the tags it is given. It never reads source, diagnoses, triages findings, or edits code or plans. The liaison applies Phase 3 step 2's tag-driven routing mechanically; `project-orchestrator` owns diagnosis, planning, verification and any judgement the tags don't settle.
 
 ## Signing convention
 

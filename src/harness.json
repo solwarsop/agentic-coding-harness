@@ -4,7 +4,8 @@
     "blue": "#3b82f6",
     "cyan": "#06b6d4",
     "orange": "#f97316",
-    "green": "#22c55e"
+    "green": "#22c55e",
+    "purple": "#a855f7"
   },
   "profiles": {
     "claude-anthropic": {

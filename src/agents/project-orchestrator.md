@@ -99,7 +99,7 @@ Suggest a commit message consistent with the recent `git log` convention, not a 
 
 ## Mode 3: Coordination Mode (called when directing or integrating agent work)
 
-Use this mode only outside `custom-agent-plan`; inside the skill the liaison runs the loop per SKILL.md Phase 3 and you return plans, verdicts and routing decisions.
+Use this mode only outside `custom-agent-plan`; inside the skill the liaison runs the loop per SKILL.md Phase 3 and you return plans, verification verdicts and any judgement the review tags don't settle.
 
 1. **Dispatch `senior-engineer`** with a self-contained brief: the files to create/modify; exact expected behaviour (with `{{INSTRUCTIONS_FILE}}` conventions and pitfalls); success criteria and boundaries (what NOT to touch); interfaces/contracts to respect (signatures, shared data shapes, registries, cross-file invariants); the plan's per-file line estimates, and the plan's testing scope, explicitly — new tests requested/approved, or the default (existing tests stay green, none required).
 2. **Dispatch `code-reviewer`** when it reports done, with the diff (`git diff` against base) rather than full files, the plan's per-file line estimates, and the pass number.

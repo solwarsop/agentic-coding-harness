@@ -55,6 +55,7 @@ export interface BoundariesConfig {
 
 export interface BoundaryQuery {
   agent?: string
+  // Unused: the worktree guard applies to every agent without an active rule.
   isPrimarySession?: boolean
   cwd: string
   action: string
@@ -296,7 +297,7 @@ export function evaluateBoundary(
   ) {
     return {
       allowed: false,
-      reason: `Subagent '${q.targetSubagent}' is disabled in this harness — dispatch junior-engineer or senior-engineer instead.`,
+      reason: `Subagent '${q.targetSubagent}' is disabled in this harness and cannot be spawned.`,
     }
   }
 
@@ -403,11 +404,8 @@ export function evaluateBoundary(
     return { allowed: true }
   }
 
-  // Worktree guard: primary sessions and any agent without a rule (fail-closed).
-  const isBuiltinSubagent = agent === "explore" || agent === "general"
-  const isPrimary = q.isPrimarySession ?? !isBuiltinSubagent
+  // Worktree guard (fail-closed): applies to every agent without an active rule.
   if (
-    (isPrimary || !rule) &&
     normCwd.includes(b.worktree_marker) &&
     normAction === "write"
   ) {
