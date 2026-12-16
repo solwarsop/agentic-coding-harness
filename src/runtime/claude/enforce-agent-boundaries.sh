@@ -310,7 +310,7 @@ decision="$(
         else "OK"
         end
     else
-      if ($agent_id == "" and ($norm_cwd | contains($b.worktree_marker))) then
+      if (($agent_id == "" or ($b.agents[$agent] == null)) and ($norm_cwd | contains($b.worktree_marker))) then
         if ($tool == "Edit" or $tool == "Write" or $tool == "NotebookEdit") then
           if ($in_repo and ([$b.worktree_coordinator.allow_write_classes[] as $cls | select(matches_class($rel_path; $cls))] | length == 0)) then
             "DENY\t" + $b.worktree_coordinator.deny_message

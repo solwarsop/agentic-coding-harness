@@ -3,6 +3,7 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { enforceProgressGuard } from "./progress-guard.js"
+import { isPrimaryAgent, isWorktreeToolName } from "./worktree-tools.js"
 
 export interface BoundariesConfig {
   harness_dir: string
@@ -35,9 +36,12 @@ export interface BoundariesConfig {
     allow_write_classes: string[]
     deny_message: string
   }
+  denied_subagents?: string[]
+  primary_agents?: string[]
   agents: Record<
     string,
     {
+      skill_scoped?: boolean
       read: "all" | "none" | string[]
       write: "none" | string[]
       write_outside_repo?: boolean
@@ -58,6 +62,7 @@ export interface BoundaryQuery {
   pattern?: string
   command?: string
   targetSubagent?: string
+  skillActive?: boolean
   tmpdir?: string
   home?: string
 }
@@ -284,7 +289,21 @@ export function evaluateBoundary(
     return { allowed: true }
   }
 
-  const rule = agent ? b.agents[agent] : undefined
+  if (
+    normAction === "subagent" &&
+    q.targetSubagent &&
+    (b.denied_subagents ?? []).includes(q.targetSubagent)
+  ) {
+    return {
+      allowed: false,
+      reason: `Subagent '${q.targetSubagent}' is disabled in this harness — dispatch junior-engineer or senior-engineer instead.`,
+    }
+  }
+
+  // A skill-scoped agent's rule binds only while its skill is active.
+  const agentRule = agent ? b.agents[agent] : undefined
+  const rule =
+    agentRule && (!agentRule.skill_scoped || q.skillActive) ? agentRule : undefined
   if (rule) {
     if (normAction === "read") {
       if (rule.read === "none") {
@@ -384,11 +403,11 @@ export function evaluateBoundary(
     return { allowed: true }
   }
 
-  // Primary / coordinating session worktree guard
+  // Worktree guard: primary sessions and any agent without a rule (fail-closed).
   const isBuiltinSubagent = agent === "explore" || agent === "general"
   const isPrimary = q.isPrimarySession ?? !isBuiltinSubagent
   if (
-    isPrimary &&
+    (isPrimary || !rule) &&
     normCwd.includes(b.worktree_marker) &&
     normAction === "write"
   ) {
@@ -409,12 +428,18 @@ export function prunedToolsForAgent(
   b: BoundariesConfig,
   agent: string | undefined,
   toolNames: readonly string[],
+  skillActive?: boolean,
 ): string[] {
   if (!agent) return []
   const rule = b.agents[agent]
-  if (!rule) return []
-
   const remove = new Set<string>()
+  if (!isPrimaryAgent(b, agent)) {
+    for (const t of toolNames) {
+      if (isWorktreeToolName(t)) remove.add(t)
+    }
+  }
+  if (!rule || (rule.skill_scoped && !skillActive)) return [...remove]
+
   for (const t of toolNames) {
     if (rule.read === "none" && (t === "read" || t === "glob" || t === "grep")) {
       remove.add(t)

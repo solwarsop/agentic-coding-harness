@@ -359,6 +359,9 @@ def build_boundaries_json(
         extra["denied_subagents"] = list(
             harness["opencode_builtins"]["denied_subagents"]
         )
+        extra["primary_agents"] = list(harness["opencode_builtins"]["hidden"]) + [
+            stem for stem, fm, _ in agents if fm.get("mode") == "primary"
+        ]
 
     return {
         "harness_dir": harness_dir,
