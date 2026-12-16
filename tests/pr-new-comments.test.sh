@@ -25,7 +25,9 @@ ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 reset() { : > "$STUB_DIR/calls.log"; echo '[]' > "$STUB_DIR/issues.json"; echo '[]' > "$STUB_DIR/reviews.json"; echo '[]' > "$STUB_DIR/inline.json"; unset STUB_RC; }
 run() { "$script" o/r 5 "$1" 2> /dev/null; } # run <since>
-items() { grep -v -e '^checked_at=' -e '^cutoff=' || true; }
+items() { grep -v -e '^checked_at=' -e '^cutoff=' -e '^anchor=' -e '^progress=' || true; }
+run_a() { "$script" --anchor o/r 5 "$1" 2> /dev/null; } # run_a <since>
+line() { grep "^$1=" <<< "$2" | cut -d= -f2- || true; } # line <key> <output>
 expect_rc() { # expect_rc <name> <want> <cmd...>
   local name=$1 want=$2 rc=0; shift 2
   "$@" > /dev/null 2>&1 || rc=$?
@@ -141,6 +143,49 @@ calls=$(cat "$STUB_DIR/calls.log")
 grep -Eq -e '(--method|-X|-f |-F |--input|-H )' <<< "$calls" && bad "non-GET gh flag used" || ok "only GET calls issued"
 [ "$(wc -l < "$STUB_DIR/calls.log")" -eq 3 ] && grep -q 'repos/o/r/issues/5/comments' <<< "$calls" && grep -q 'repos/o/r/pulls/5/reviews' <<< "$calls" && grep -q 'repos/o/r/pulls/5/comments' <<< "$calls" && ok "all three endpoints fetched" || bad "endpoints"
 [ "$(grep -c -e '--paginate' <<< "$calls")" -eq 3 ] && ok "all calls paginate" || bad "paginate"
+
+# --anchor: anchor= and progress= lines between cutoff= and items.
+reset
+cat > "$STUB_DIR/issues.json" <<'EOF'
+[
+ {"id":40,"user":{"login":"a","type":"User"},"author_association":"OWNER","created_at":"2026-04-01T10:00:00Z","updated_at":"2026-04-01T10:00:00Z","body":"**🤖 Agent — Progress**\nx","html_url":"u40"},
+ {"id":41,"user":{"login":"a","type":"User"},"author_association":"OWNER","created_at":"2026-04-01T11:00:00Z","updated_at":"2026-04-01T11:00:00Z","body":"**🤖 Claude — Plan**\nx","html_url":"u41"},
+ {"id":42,"user":{"login":"b","type":"User"},"author_association":"OWNER","created_at":"2026-04-01T12:00:00Z","updated_at":"2026-04-01T12:00:00Z","body":"reply","html_url":"u42"},
+ {"id":43,"user":{"login":"a","type":"User"},"author_association":"OWNER","created_at":"2026-04-01T13:00:00Z","updated_at":"2026-04-01T13:00:00Z","body":"**🤖 Agent — Decision Needed**\nq","html_url":"u43"}
+]
+EOF
+out=$(run_a "$S")
+[ "$(sed -n 1p <<< "$out" | cut -d= -f1)" = checked_at ] && [ "$(sed -n 2p <<< "$out" | cut -d= -f1)" = cutoff ] && [ "$(sed -n 3p <<< "$out" | cut -d= -f1)" = anchor ] && [ "$(sed -n 4p <<< "$out" | cut -d= -f1)" = progress ] && ok "anchor/progress lines follow cutoff" || bad "anchor line order"
+line anchor "$out" | jq -e '.id == 43 and .signature == "Decision Needed" and .kind == "issue_comment" and (has("bot") | not)' > /dev/null && ok "anchor is newest Agent-signed item with signature" || bad "anchor item"
+line progress "$out" | jq -e '.id == 40 and .signature == "Progress"' > /dev/null && ok "progress picks Progress despite later anchor" || bad "progress item"
+[ -z "$(items <<< "$out")" ] && ok "no item lines after newest signed comment" || bad "items after anchor"
+out=$(run_a "2026-04-01T10:30:00Z")
+line anchor "$out" | jq -e '.id == 43' > /dev/null && ok "anchor ignores since cutoff" || bad "anchor vs since"
+# Legacy signature as newest.
+jq '.[3].body = "**🤖 Claude — Completion Summary**\nz"' "$STUB_DIR/issues.json" > "$tmp/i.json" && mv "$tmp/i.json" "$STUB_DIR/issues.json"
+out=$(run_a "$S")
+line anchor "$out" | jq -e '.id == 43 and .signature == "Completion Summary"' > /dev/null && ok "legacy Claude signature parsed" || bad "legacy anchor"
+# Items and cutoff unchanged by the flag.
+reset
+cat > "$STUB_DIR/issues.json" <<'EOF'
+[
+ {"id":50,"user":{"login":"a","type":"User"},"author_association":"OWNER","created_at":"2026-04-01T11:00:00Z","updated_at":"2026-04-01T11:00:00Z","body":"**🤖 Agent — Plan**\nx","html_url":"u50"},
+ {"id":51,"user":{"login":"b","type":"User"},"author_association":"OWNER","created_at":"2026-04-01T12:00:00Z","updated_at":"2026-04-01T12:00:00Z","body":"reply","html_url":"u51"}
+]
+EOF
+a=$(run_a "$S"); n=$(run "$S")
+[ -n "$(items <<< "$a")" ] && [ "$(items <<< "$a")" = "$(items <<< "$n")" ] && [ "$(line cutoff "$a")" = "$(line cutoff "$n")" ] && ok "--anchor leaves items and cutoff unchanged" || bad "flag changed items"
+[ -z "$(grep -e '^anchor=' -e '^progress=' <<< "$n")" ] && ok "no flag prints no anchor/progress" || bad "no-flag output"
+grep -qx 'progress=' <<< "$a" && ok "empty progress= when no Progress comment" || bad "progress should be empty"
+# No signed comment.
+reset
+echo '[{"id":60,"user":{"login":"b","type":"User"},"author_association":"OWNER","created_at":"2026-04-01T12:00:00Z","updated_at":"2026-04-01T12:00:00Z","body":"hi","html_url":"u"}]' > "$STUB_DIR/issues.json"
+out=$(run_a "$S")
+grep -qx 'anchor=' <<< "$out" && grep -qx 'progress=' <<< "$out" && ok "empty anchor= and progress= when no signed comment" || bad "empty anchor"
+expect_rc "unknown flag is usage error" 2 "$script" --bogus o/r 5 "$S"
+expect_rc "trailing flag is usage error" 2 "$script" o/r 5 "$S" --anchor
+expect_rc "--anchor with too few args is usage error" 2 "$script" --anchor o/r 5
+expect_rc "--anchor with too many args is usage error" 2 "$script" --anchor o/r 5 "$S" x
 
 # Exit-code mapping.
 reset; export STUB_RC=4
