@@ -37,7 +37,7 @@
 # Env: PROMPT_AB_TIMEOUT (seconds per session, default 1200), PROMPT_AB_KEEP=1 keeps scratch dirs.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd -P "$(dirname "$0")/.." && pwd -P)"
 ab="$root/tests/prompt-ab"
 legacy_variant_paths=(agents skills scripts hooks settings.json)
 canonical_src_paths=(src scripts)

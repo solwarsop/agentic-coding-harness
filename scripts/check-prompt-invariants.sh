@@ -3,7 +3,7 @@
 # target-specific frontmatter/mechanics, and zero cross-target leaks.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd -P "$(dirname "$0")/.." && pwd -P)"
 python3 "$root/scripts/build-harness.py" >/dev/null
 python3 "$root/scripts/build-harness.py" --check >/dev/null
 
@@ -107,7 +107,7 @@ for tgt in claude opencode; do
     'gh issue edit <n> --add-label ... --remove-label ...' \
     'gh issue edit <n> --type Bug' \
     'gh pr create --draft --base <base> --title "..." --body-file /tmp/<task>/pr_body.md' \
-    'gh pr create --draft --base <base branch> --title "<task summary>" --body-file /tmp/<task>/pr_body.md' \
+    'gh pr create --draft --head <prefix>/<slug> --base <base branch> --title "<task summary>" --body-file /tmp/<task>/pr_body.md' \
     'gh pr comment <PR> --body-file <path>' \
     'gh pr edit <PR> --body-file <path>' \
     'gh pr view <PR> --json comments' \
@@ -115,7 +115,10 @@ for tgt in claude opencode; do
     'fix/' 'feat/' 'chore/' 'docs/' 'test/' 'refactor/' \
     'no harness/model prefix such as `claude/`, `opencode/`, or `gemini/`' \
     'git commit --allow-empty -m "<prefix>: start <task summary>"' \
-    'git push -u origin <prefix>/<slug>' \
+    'git push -u origin HEAD:<prefix>/<slug>' \
+    'git push origin HEAD:<branch>' \
+    'git switch --track -C <worktree-branch> origin/<branch>' \
+    'Never check out or create the task branch' \
     'git status' 'git log @{u}..' \
     '## 📋 Project Orchestrator — Plan Mode' \
     'Current Roadmap Position' \
@@ -130,6 +133,8 @@ for tgt in claude opencode; do
     '--body "..."' \
     'gets denied too' \
     'same-purpose scratch file' \
+    "check out the task's branch from" \
+    'git push -u origin <prefix>/<slug>' \
     '**🤖 Claude —'
 
   check "$base/agents/code-reviewer.md" \
@@ -194,7 +199,9 @@ for tgt in claude opencode; do
   check "$base/agents/code-reviewer.md" 'Do NOT use for implementation work, documentation updates, or roadmap management'
   check "$base/agents/technical-writer.md" 'Does NOT touch source code, tests, or plan files'
   check "$base/agents/web-researcher.md" 'Do NOT use it for reading or summarizing this repo'
-  check "$base/agents/senior-engineer.md" 'Do NOT use it for larger web research (use web-researcher)'
+  check "$base/agents/senior-engineer.md" 'Do NOT use it for larger web research (use web-researcher)' \
+    'never create worktrees or create/switch branches' \
+    'git push origin HEAD:<branch>'
 
   # Zero unexpanded {{...}} placeholders anywhere in compiled files.
   while IFS= read -r compiled_file; do

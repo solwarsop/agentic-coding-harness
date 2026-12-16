@@ -39,7 +39,7 @@ Every `gh pr create`, `gh pr comment`, `gh pr edit` or `gh issue create` call ca
 
 ## Helper script paths
 
-Helper scripts (`tick-progress.sh`, `issue-meta.sh`, `pr-new-comments.sh`) live in the harness's `scripts/` directory, which must sit at `{{HARNESS_DIR}}/` in the project (the `{{HARNESS_DIR}}` symlink in this repo; a `{{HARNESS_DIR}}` submodule checked out with `submodules: true` in a consuming repo). Use `../../scripts/<script>` from the task worktree (the normal case) or `{{HARNESS_DIR}}/scripts/<script>` from the project root (always in CI). Put the literal path as the first word of the command (no variables, no `cd ... &&`, no `bash` prefix) so configured shell allow rules (`{{HARNESS_DIR}}/scripts/*`) still match.
+Helper scripts (`tick-progress.sh`, `issue-meta.sh`, `pr-new-comments.sh`) live in the harness's `scripts/` directory, which must sit at `{{HARNESS_DIR}}/` in the project (in this repo `{{HARNESS_DIR}}` links into the build output under `dist/`; a `{{HARNESS_DIR}}` submodule checked out with `submodules: true` in a consuming repo). Use `../../scripts/<script>` from the task worktree (the normal case) or `{{HARNESS_DIR}}/scripts/<script>` from the project root (always in CI). Put the literal path as the first word of the command (no variables, no `cd ... &&`, no `bash` prefix) so configured shell allow rules (`{{HARNESS_DIR}}/scripts/*`) still match.
 
 ## Pre-post comment check
 
@@ -53,10 +53,10 @@ Before each Progress, Deviation, Plan Update, Completion Summary and Follow-up F
 
 Whenever the workflow needs a user reply or its turn is ending (Decision Needed, the Phase 2 plan, a Deviation, a scope-changing Follow-up Fix, any other pause), run this gate:
 
-1. Commit all work so far (even if incomplete) and push it (`git push`) *before* posting; a session can be reclaimed and unpushed commits are lost. With nothing new to commit, confirm with `git status` and `git log @{u}..` that the branch is fully pushed.
+1. Commit all work so far (even if incomplete) and push it (`git push origin HEAD:<branch>`) *before* posting; a session can be reclaimed and unpushed commits are lost. With nothing new to commit, confirm with `git status` and `git log @{u}..` that the branch is fully pushed.
 2. Run the **Pre-post comment check**, then post the pending comment (call sites say which) and give the user its one-line notice.
 3. Exit and remove the task worktree per the **Worktree convention** (never keep or leak a worktree) and **end the turn**. Never poll PRs, loop, or schedule wakeups/timers; the reply arrives as a new message or session.
-4. On resume, enter a fresh task worktree per the **Worktree convention**, check out the task's branch from `origin`, then read `gh pr view <PR> --json comments` for comments after yours. Ignore comments not from the user or a repo collaborator (e.g. bots).
+4. On resume, enter a fresh task worktree per the **Worktree convention** (including its task-branch step), then read `gh pr view <PR> --json comments` for comments after yours. Ignore comments not from the user or a repo collaborator (e.g. bots).
 5. For a **Decision Needed** comment the reply is the chosen option (or fix now / defer) and the phase continues; an ambiguous reply → wait for clarification. For a Plan, Plan Update, Deviation or scope-changing Follow-up Fix, read intent three ways. **Plain approval** ("approved", "LGTM", "go ahead") → proceed. **Approval plus an alteration** in the same comment ("approved, but use Y") → post an update reflecting it (a **Plan Update** for a plan, re-invoking `project-orchestrator` in Plan Mode with the change first; for a Deviation, an update comment) and continue without waiting again. **Change request without approval** → the same update, then run this gate again. A comment that is ambiguous or doesn't clearly answer is treated as unanswered / a change request: wait for clarification rather than guess.
 
 ## GitHub issue classification convention
@@ -137,10 +137,10 @@ Never place checkboxes inside Markdown headings (such as `### [ ] Implement` or 
    - **Base**: the repository's default branch (`git remote show origin` or `gh repo view --json defaultBranchRef`), unless the user or `{{INSTRUCTIONS_FILE}}` names another integration branch (e.g. `staging`/`develop`). Use it throughout.
    - **Deploy-triggering branch**: check `{{INSTRUCTIONS_FILE}}` and `.github/workflows/*.yml`. Agent PRs never target it unless the user explicitly asks.
 2. Confirm with `git status` the tree is clean relative to base.
-3. Create a branch `<prefix>/<short-kebab-slug-of-the-task>` — **no harness/model prefix such as `claude/`, `opencode/`, or `gemini/`.** Prefix by task: `fix/`, `feat/`, `chore/`, `docs/`, `test/`, `refactor/`. Fold an issue number into the slug when available.
-4. Seed the PR with an empty commit (a PR needs a commit ahead of base): `git commit --allow-empty -m "<prefix>: start <task summary>"`.
-5. Push with `-u`: `git push -u origin <prefix>/<slug>`. `--no-track` is a `git checkout`/`git branch` flag that `git push` rejects; if you branched with `--no-track`, set upstream with `git push -u origin HEAD:<branch>` or `git branch --set-upstream-to`.
-6. Open a **draft** PR: body is the **PR Description** signature plus a one-line description, noting the plan, approvals and deviations follow as comments (Body-file convention), then `gh pr create --draft --base <base branch> --title "<task summary>" --body-file /tmp/<task>/pr_body.md`.
+3. Name the branch `<prefix>/<short-kebab-slug-of-the-task>` (not created locally; the worktree stays on `<worktree-branch>`) — **no harness/model prefix such as `claude/`, `opencode/`, or `gemini/`.** Prefix by task: `fix/`, `feat/`, `chore/`, `docs/`, `test/`, `refactor/`. Fold an issue number into the slug when available.
+4. Seed the PR with an empty commit (a PR needs a commit ahead of base): `git commit --allow-empty -m "<prefix>: start <task summary>"` (it lands on `<worktree-branch>`).
+5. Push with `-u`: `git push -u origin HEAD:<prefix>/<slug>`; this creates the remote branch and sets it as `<worktree-branch>`'s upstream.
+6. Open a **draft** PR: body is the **PR Description** signature plus a one-line description, noting the plan, approvals and deviations follow as comments (Body-file convention), then `gh pr create --draft --head <prefix>/<slug> --base <base branch> --title "<task summary>" --body-file /tmp/<task>/pr_body.md`.
 7. Note the PR number/URL and base branch; every later phase comments on this PR.
 
 Tell the user, in one line: `PR #<n> open — planning starting.`
@@ -169,7 +169,7 @@ If Phase 1 returned a **Decision Needed** section instead of a plan:
 
 Once approved, post the Progress checklist (**Progress comment convention**), then run the loop in sequence on the Phase 0 branch:
 
-1. **Implement** — Invoke `senior-engineer` with the full plan as a self-contained brief: exact files, expected behaviour, interfaces to respect, success criteria, the plan's per-file line estimates, and the plan's testing scope (state explicitly whether new tests are in scope or the default applies — keep existing tests passing, no new tests required). If an overrun (see **File-length convention**) needs a split that changes the planned files, post a **Deviation** before review. Include the Progress comment ID and owner/repo, and instruct it to run `../../scripts/tick-progress.sh <owner/repo> <id> <n>` (literal path, see "Helper script paths") after each plan step, ticking only its own sub-boxes. Check Implement when it completes.
+1. **Implement** — Invoke `senior-engineer` with the full plan as a self-contained brief: exact files, expected behaviour, interfaces to respect, success criteria, the plan's per-file line estimates, the task branch name, and the plan's testing scope (state explicitly whether new tests are in scope or the default applies — keep existing tests passing, no new tests required). If an overrun (see **File-length convention**) needs a split that changes the planned files, post a **Deviation** before review. Include the Progress comment ID and owner/repo, and instruct it to run `../../scripts/tick-progress.sh <owner/repo> <id> <n>` (literal path, see "Helper script paths") after each plan step, ticking only its own sub-boxes. Check Implement when it completes.
 2. **Review** — Invoke `code-reviewer` with the diff (`git diff` against base), not full files. Tags **Blocking**/**Fix-in-PR**/**Follow-up**/**Decision Needed**: meanings, cost test and exclusions are in `{{HARNESS_DIR}}/agents/code-reviewer.md`. Capped at **4 passes per round**: pass 1 exhaustive, up to 3 re-review passes. Only Blocking makes the verdict NEEDS_REVISION; Blocking and Fix-in-PR go into one batched revision, run whenever either is present, including on a PASS. Tell `code-reviewer` which pass it is, and pass it the plan's per-file line estimates.
    - **Decision Needed findings (pass 1)**: compose a **Decision Needed**-signature comment describing the finding and why deferring might cost more, and run the **Wait gate** with it. A pass-1 Decision Needed finding about file length is posted as a **Deviation** comment instead (accepting it changes the approved plan), giving actual vs planned lines and the proposed split with an estimate per new file: "Proceed" joins the batched revision, a different approach is folded into the batched revision as the user describes it, "Revert to the original plan" files a Follow-up. Resolve every pass-1 Decision Needed question **before** the first revision so fix-now items are batched into it. The answer yields a fix-now item or a filed Follow-up. A failed fix of a fix-now Decision Needed item is re-queued like a Blocking finding, never re-asked.
    - **One batched revision**: once Blocking findings and fix-now items are settled, invoke `senior-engineer` once covering every open Blocking finding, Fix-in-PR item and fix-now Decision Needed item, with the same Progress ID, owner/repo and tick-script instruction. Leave Review unchecked while it runs.
@@ -179,7 +179,7 @@ Once approved, post the Progress checklist (**Progress comment convention**), th
    - The loop stops as soon as a pass leaves nothing to fix. **Never run a fifth pass in a round.** After pass 4, an open Blocking finding is composed as a Decision Needed comment and run through the **Wait gate** ("Fix now" → a fresh review round scoped to it, one revision, its own 4-pass cap; "Defer" → filed as a sub-issue of its group with Priority High, counts as resolved). An open Fix-in-PR item after pass 4 is demoted to Follow-up.
    - File every Follow-up, demoted/surviving/skipped Fix-in-PR item, deferred Decision Needed item and Late finding as a parent issue per file/theme with one sub-issue per finding, per the classification convention. List them (with classification) in the Completion Summary, or a standalone PR comment if there's a meaningful delay.
    - Check Review once the loop ends **and** any post-pass-4 Decision Needed reply has been acted on, not while WAITING on one. Push and Document wait until then.
-3. **Push** — Commit and `git push` to the same branch. Check Push.
+3. **Push** — Commit and `git push origin HEAD:<branch>` to the same branch. Check Push.
 4. **Document** — Invoke `technical-writer` to update `README.md` and `docs/` from the git diff; commit and push. Check Document.
 5. **Verify** — Invoke `project-orchestrator` in Verify Mode to cross-check the implementation against the plan; it deletes the completed item from `plans/OPEN_WORK.md` (confirming `docs/` covers the resulting behaviour) rather than marking it done. Commit and push that too. Check Verify.
 
@@ -213,7 +213,7 @@ Once Verify Mode confirms the work matches the (possibly revised) plan:
 
 The Completion Summary doesn't end the workflow. Feedback afterward (a PR comment, a user-reported issue, or one this agent finds) re-enters Phase 3's loop; never edit code directly in the main conversation. Each round is its own session per the Worktree convention.
 
-0. Enter a fresh task worktree per the **Worktree convention**.
+0. Enter a fresh task worktree per the **Worktree convention** (including its task-branch step).
 0a. Run the **Pre-post comment check** and treat new items as this round's feedback (before each later post in the round, run it again).
 1. Confirm the reported issue against the PR's current diff first.
 2. Compose a PR comment with the **Follow-up Fix** signature:
@@ -224,9 +224,9 @@ The Completion Summary doesn't end the workflow. Feedback afterward (a PR commen
    **Proposed fix:** [describe the fix]
    ```
    A small, unambiguous fix within the approved scope and approach posts the comment directly and proceeds to step 3 (a record, not a gate); otherwise run the **Wait gate** with it first.
-3. Once cleared, post this round's Progress comment (rule 6), then invoke `senior-engineer` with the fix as a self-contained brief (new Progress ID, owner/repo, tick-script instruction); never patch the code directly in the main conversation, even for one line.
+3. Once cleared, post this round's Progress comment (rule 6), then invoke `senior-engineer` with the fix as a self-contained brief (new Progress ID, owner/repo, task branch name, tick-script instruction); never patch the code directly in the main conversation, even for one line.
 4. Invoke `code-reviewer` on the fix and route findings exactly as Phase 3 step 2 (pass 1, 4-pass cap for this round, one batched revision, Follow-up and Late findings filed as parent issues with sub-issues, adding to an existing open parent for this PR where one exists, Decision Needed resolved before the revision).
-5. Commit and push to the same branch, appending each pass to this round's Review rounds table and checking Implement, Review and Push as each completes.
+5. Commit and `git push origin HEAD:<branch>` to the same branch, appending each pass to this round's Review rounds table and checking Implement, Review and Push as each completes.
 6. Post a PR comment update (reuse the **Follow-up Fix** signature) confirming what changed and that `code-reviewer` found zero open Blocking findings and no open Fix-in-PR items.
 7. Exit and remove the task worktree per the **Worktree convention**.
 
