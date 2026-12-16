@@ -2,7 +2,7 @@
 # Verifies load-bearing literals survive in the agent and skill prompts.
 set -euo pipefail
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd -P "$(dirname "$0")/.." && pwd -P)"
 missing=0
 
 # check <relative-file> <literal>...  (fixed-string match)
