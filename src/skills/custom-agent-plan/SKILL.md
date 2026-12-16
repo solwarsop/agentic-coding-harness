@@ -5,6 +5,10 @@ description: "Planning and implementation workflow: branch + draft PR, orchestra
 
 Run the planning and implementation workflow for the user's task. Follow the phases in order and do not skip the approval gate. **This repo's PR thread is the permanent record of what the agent proposed and what the user approved** — every plan, revision and deviation is a signed PR comment, not just said in chat, and never copied into `plans/OPEN_WORK.md` (which holds only what's still open; a standalone `plans/` document for a large multi-phase effort holds the phased plan, not the approval narrative). Docstrings and comments written in Phase 3 describe current behaviour only; decision history stays in the PR thread.
 
+## Roles
+
+The **liaison** is the session running this skill (the `liaison` primary agent in OpenCode, the main session in Claude Code). It owns the user and PR side: comments, gates, Progress, worktree, branch and PR mechanics, the Phase 3 dispatch loop, and running `issue-meta.sh` with the tags it is given. It never reads source, diagnoses, triages findings, or edits code or plans. `project-orchestrator` owns every judgement call: diagnosis, planning, classifying and routing findings, deciding follow-ups.
+
 ## Signing convention
 
 Every comment, and the PR description, opens with a signature line so nothing posted here is mistaken for human-authored content:
@@ -124,7 +128,7 @@ Never place checkboxes inside Markdown headings (such as `### [ ] Implement` or 
 1. At the start of Phase 3, run the **Pre-post comment check**, then post the body with all boxes unchecked using the **Progress** signature and `../../scripts/tick-progress.sh --upsert <owner>/<repo> <PR> <path>` (using the target's helper script path form from "Helper script paths", e.g. from a task worktree or `{{HARNESS_DIR}}/scripts/tick-progress.sh --upsert ...` in CI). Under Implement, copy the plan's numbered steps, one line each: `  - [ ] 1. <one-line label>`. Under Review, add a table with columns `Pass | Scope | Verdict | Blocking | Fix-in-PR | Follow-up | Fixed`. The Scope cell is a short plain-text label of at most 30 characters (e.g. `merge diff`, `revision 1`, `fix for finding 2`); it must never be a PR/issue reference, link, title or commit range. Example row: `| 1 | merge diff | NEEDS_REVISION | 1 | 0 | 2 | 1 |`. The script prints the comment ID to standard output — keep it.
 2. As each Phase 3 step completes, check its box and push the update with `../../scripts/tick-progress.sh --set-body {owner}/{repo} <id> /tmp/<task>/progress_body.md` (real owner/repo and ID; the file must be under `/tmp`, written per the Body-file convention). Engineers tick concurrently, so **re-fetch the body** (`../../scripts/tick-progress.sh --body {owner}/{repo} <id>`), save it to `/tmp/<task>/progress_body.md`, and edit that before every rewrite; never edit a stale body.
 3. After each review pass, append a Review rounds row (pass, scope using the Scope label from rule 1, verdict, counts of Blocking / Fix-in-PR / Follow-up findings, how many fixed). Leave the Review box unchecked until the loop resolves. At most 4 passes per round.
-4. The coordinator owns the five boxes and the table; `senior-engineer` ticks only its own sub-boxes. Deviation and Decision Needed detours get their own comments; no narrative in the Progress comment.
+4. The liaison owns the five boxes and the table; `senior-engineer` ticks only its own sub-boxes. Deviation and Decision Needed detours get their own comments; no narrative in the Progress comment.
 5. **Deviations extend the same comment.** Once a Deviation (or approved-with-alteration update) is answered and work resumes, re-fetch the body and append the deviation's work to Implement as new numbered steps continuing the sequence, e.g. `  - [ ] 6. Deviation: <one-line label>`, and pass those numbers to `senior-engineer` with the usual tick-script instruction. Strike dropped steps through (`~~...~~`) rather than deleting them. Uncheck any box the deviation invalidates (at minimum Review, Push and Verify if checked) and append a Review rounds row for each new pass.
 6. **Every later round gets its own Progress comment.** Each Phase 5 follow-up round, and each fresh review round after pass 4, posts a new comment at round start, signed `**🤖 Agent — Progress (Follow-up round <n>)**`, using the same `--upsert` mechanics as rules 1-4 but with three boxes: Implement (the fix's steps as sub-items), Review (its own table), Push. Add Document and Verify only if the round touches docs or `plans/`. The distinct signature ensures `--upsert` creates a new comment for the new round. Keep that comment's ID and never reuse an earlier round's.
 
@@ -147,7 +151,7 @@ Tell the user, in one line: `PR #<n> open — planning starting.`
 
 ## Phase 1: Orchestrator planning
 
-Invoke `project-orchestrator` in Plan Mode with the user's task. It returns either a complete implementation plan or a **Decision Needed** section (a genuine approach fork it won't decide alone). Dispatching, the testing-scope default and fork detection are in `project-orchestrator.md`. Web lookups are never done by the root session or the orchestrator; they go through `web-researcher`.
+Invoke `project-orchestrator` in Plan Mode with the user's task. It returns either a complete implementation plan or a **Decision Needed** section (a genuine approach fork it won't decide alone). Dispatching, the testing-scope default and fork detection are in `project-orchestrator.md`. Web lookups are never done by the liaison or the orchestrator; they go through `web-researcher`.
 
 ## Phase 1.5: Approach fork — decision gate (only when the orchestrator flags one)
 
@@ -211,7 +215,7 @@ Once Verify Mode confirms the work matches the (possibly revised) plan:
 
 ## Phase 5: Post-completion follow-up
 
-The Completion Summary doesn't end the workflow. Feedback afterward (a PR comment, a user-reported issue, or one this agent finds) re-enters Phase 3's loop; never edit code directly in the main conversation. Each round is its own session per the Worktree convention.
+The Completion Summary doesn't end the workflow. Feedback afterward (a PR comment, a user-reported issue, or one this agent finds) re-enters Phase 3's loop; the liaison never edits code directly. Each round is its own session per the Worktree convention.
 
 0. Enter a fresh task worktree per the **Worktree convention** (including its task-branch step).
 0a. Run the **Pre-post comment check** and treat new items as this round's feedback (before each later post in the round, run it again).
@@ -224,7 +228,7 @@ The Completion Summary doesn't end the workflow. Feedback afterward (a PR commen
    **Proposed fix:** [describe the fix]
    ```
    A small, unambiguous fix within the approved scope and approach posts the comment directly and proceeds to step 3 (a record, not a gate); otherwise run the **Wait gate** with it first.
-3. Once cleared, post this round's Progress comment (rule 6), then invoke `senior-engineer` with the fix as a self-contained brief (new Progress ID, owner/repo, task branch name, tick-script instruction); never patch the code directly in the main conversation, even for one line.
+3. Once cleared, post this round's Progress comment (rule 6), then invoke `senior-engineer` with the fix as a self-contained brief (new Progress ID, owner/repo, task branch name, tick-script instruction); the liaison never patches code directly, even for one line.
 4. Invoke `code-reviewer` on the fix and route findings exactly as Phase 3 step 2 (pass 1, 4-pass cap for this round, one batched revision, Follow-up and Late findings filed as parent issues with sub-issues, adding to an existing open parent for this PR where one exists, Decision Needed resolved before the revision).
 5. Commit and `git push origin HEAD:<branch>` to the same branch, appending each pass to this round's Review rounds table and checking Implement, Review and Push as each completes.
 6. Post a PR comment update (reuse the **Follow-up Fix** signature) confirming what changed and that `code-reviewer` found zero open Blocking findings and no open Fix-in-PR items.

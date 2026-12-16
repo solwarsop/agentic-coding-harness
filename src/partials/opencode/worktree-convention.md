@@ -1,6 +1,6 @@
 ## Worktree convention
 
-This coordinating session works in one disposable worktree under `.opencode/worktrees/`; every dispatched subagent inherits its working directory, so only this session manages it. Host repositories use `AGENTS.md` (or `CLAUDE.md` if `AGENTS.md` is absent) for standing project instructions.
+The liaison works in one disposable worktree under `.opencode/worktrees/`; every dispatched subagent inherits its working directory, so only the liaison manages it. Host repositories use `AGENTS.md` (or `CLAUDE.md` if `AGENTS.md` is absent) for standing project instructions.
 
 - **Entering a worktree.** At the start of the task, of each Phase 5 round, and on resuming after any pause, record `<main-checkout>` (`git rev-parse --show-toplevel` from the main checkout), then use the `execute` tool to create and enter a fresh worktree:
   ```js
