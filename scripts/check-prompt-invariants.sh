@@ -126,6 +126,8 @@ for tgt in claude opencode; do
     '## Wait gate' \
     '**Never take the PR out of draft yourself.**'
 
+  check "$skill" '## Roles' 'liaison'
+
   forbid "$skill" \
     'HARNESS_DIR' \
     'orgs/<org>/issue-fields' \
@@ -203,6 +205,10 @@ for tgt in claude opencode; do
     'never create worktrees or create/switch branches' \
     'git push origin HEAD:<branch>'
 
+  while IFS= read -r md_file; do
+    forbid "${md_file#"$root"/}" 'main coordinator' 'coordinating session'
+  done < <(find "$root/$base" -type f -name '*.md')
+
   # Zero unexpanded {{...}} placeholders anywhere in compiled files.
   while IFS= read -r compiled_file; do
     if grep -Eq '\{\{[^{}]+\}\}' "$compiled_file"; then
@@ -270,6 +276,26 @@ check dist/opencode/opencode.jsonc \
   '"policies":' \
   '"permissions":' \
   '"agents":'
+check dist/opencode/opencode.jsonc \
+  '"default_agent": "liaison"' \
+  '"build": {
+      "hidden": true' \
+  '"action": "subagent",
+      "resource": "general",
+      "effect": "deny"' \
+  '"action": "subagent",
+      "resource": "explore",
+      "effect": "deny"'
+for builtin in plan general explore; do
+  check dist/opencode/opencode.jsonc "\"$builtin\": {
+      \"disabled\": true"
+done
+check dist/opencode/agents/liaison.md 'mode: primary' 'custom-agent-plan'
+check dist/opencode/plugins/enforce-boundaries/boundaries.json '"denied_subagents"' '"skill_scoped": true' '"primary_agents"'
+if [ -e "$root/dist/claude/agents/liaison.md" ]; then
+  printf 'UNEXPECTED dist/claude/agents/liaison.md: liaison is OpenCode-only\n'
+  missing=1
+fi
 
 forbid dist/claude/agents/senior-engineer.md 'EnterWorktree'
 forbid dist/claude/agents/project-orchestrator.md 'EnterWorktree'
@@ -284,8 +310,10 @@ for f in "$root"/dist/opencode/agents/*.md; do
     printf 'MISSING dist/opencode/agents/%s.md: frontmatter name matching "%s"\n' "$stem" "$stem"
     missing=1
   fi
-  if ! grep -q '^mode: subagent$' <<<"$fm"; then
-    printf 'MISSING dist/opencode/agents/%s.md: frontmatter mode: subagent\n' "$stem"
+  want_mode=subagent
+  [ "$stem" = liaison ] && want_mode=primary
+  if ! grep -q "^mode: ${want_mode}\$" <<<"$fm"; then
+    printf 'MISSING dist/opencode/agents/%s.md: frontmatter mode: %s\n' "$stem" "$want_mode"
     missing=1
   fi
   if ! grep -qE '^color: "#[0-9a-fA-F]{6}"$' <<<"$fm"; then
