@@ -32,7 +32,7 @@ dist/claude/      dist/opencode/
 (.claude layout)  (.opencode layout)
 ```
 
-Inside this repository, `.claude -> dist/claude` and `.opencode -> dist/opencode` symlinks let maintainers test both harnesses side by side locally. For consuming repositories, CI publishes root-flattened `dist/claude` and `dist/opencode` branches so host projects mount whichever target (or both) they use via standard `git submodule add`.
+Inside this repository, `.claude/` and `.opencode/` are real directories of relative per-entry symlinks into `dist/claude/` and `dist/opencode/`, which let maintainers test both harnesses side by side locally. For consuming repositories, CI publishes root-flattened `dist/claude` and `dist/opencode` branches so host projects mount whichever target (or both) they use via standard `git submodule add`.
 
 ---
 
@@ -94,11 +94,11 @@ agentic-coding-harness/
 │   ├── pr-new-comments.sh                   # Shared runtime script
 │   ├── delete-pushed-branch.sh              # Shared runtime script
 │   └── lib-gh-helpers.sh                    # Shared runtime helper library
-├── dist/                                    # Gitignored locally (or CI-verified); symlinked by .claude & .opencode
+├── dist/                                    # Gitignored locally (or CI-verified); linked per entry from .claude/ & .opencode/
 │   ├── claude/
 │   └── opencode/
-├── .claude -> dist/claude
-├── .opencode -> dist/opencode
+├── .claude/                                 # Per-entry symlinks to ../dist/claude/<entry>; worktrees/ gitignored
+├── .opencode/                               # Per-entry symlinks to ../dist/opencode/<entry>; worktrees/ gitignored
 ├── docs/
 ├── plans/
 └── tests/
@@ -204,7 +204,7 @@ A GitHub Actions workflow (`.github/workflows/build-dist.yml`) runs `python3 scr
 
 ### Local Development Inside This Repository
 - `dist/` is gitignored on `main` and generated locally via `scripts/build-harness.py`.
-- Root symlinks `.claude -> dist/claude` and `.opencode -> dist/opencode` allow immediate local testing with both `claude` and `opencode` CLIs against uncommitted working-tree edits.
+- `.claude/` and `.opencode/` are real directories holding one relative symlink per harness entry (`../dist/<target>/<entry>`), with real gitignored `worktrees/` directories so rebuilds never delete live worktrees. They allow immediate local testing with both `claude` and `opencode` CLIs against uncommitted working-tree edits; `tests/harness-layout.test.sh` guards the layout.
 
 ---
 
@@ -216,7 +216,7 @@ A GitHub Actions workflow (`.github/workflows/build-dist.yml`) runs `python3 scr
    - `scripts/build-harness.py` (builds both `dist/claude` and `dist/opencode`).
    - `--opencode-profile <name>` (defaults to `gemini-api`; supports `gemini-vertex` and `model-agnostic`).
    - `--check` (builds into a temp dir and exits non-zero if a target dir is missing or invalid).
-3. Update `.claude` symlink to point to `dist/claude` and add `.opencode -> dist/opencode` (adding `dist/` to `.gitignore`).
+3. Link `.claude/` and `.opencode/` into `dist/claude` and `dist/opencode` as real directories of per-entry symlinks (adding `dist/` to `.gitignore`).
 
 ### Phase 2: Decouple Signatures, Prompts & Partials (`src/agents/`, `src/skills/`, `src/partials/`)
 1. **PR comment signature migration:**
