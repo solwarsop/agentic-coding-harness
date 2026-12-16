@@ -10,6 +10,9 @@ configuration.
 
 ## Layout
 
+- `.claude/` — in this repo, a real directory of relative symlinks (`agents`,
+  `skills`, `hooks`, `scripts`, `settings.json`) into the repo root; see
+  "Working on this repo itself"
 - `agents/` — custom subagent definitions
 - `skills/` — custom skills
 - `hooks/` — hook scripts wired up in `settings.json`
@@ -36,6 +39,7 @@ configuration.
 - `tests/delete-pushed-branch.test.sh` — test for `scripts/delete-pushed-branch.sh`
 - `tests/pr-new-comments.test.sh` — test for `scripts/pr-new-comments.sh`, run
   against a stubbed `gh` on `PATH`
+- `tests/claude-layout.test.sh` — checks the `.claude/` symlink layout
 - `docs/` — `docs/github-action.md`: running the harness under the Claude GitHub Action
 - `settings.json` — shared Claude Code settings
 
@@ -142,6 +146,33 @@ Since `.claude` is a submodule, edits made inside it are commits against
 *this* repository, not the main repo. Commit and push from within `.claude`
 as usual, then commit the resulting submodule pointer update in the main
 repo (as shown above).
+
+## Working on this repo itself
+
+`.claude/` here is a real directory holding one relative symlink per root
+entry Claude Code reads: `agents`, `skills`, `hooks`, `scripts` and
+`settings.json`, each pointing to `../<entry>`. It is not a single
+`.claude -> .` link, because Claude Code refuses `EnterWorktree` when
+`.claude`, `.claude/worktrees` or `.claude/worktrees/<name>` is a symlink.
+Worktrees land in `.claude/worktrees/`, which is gitignored.
+
+If you add a root entry that Claude Code reads, add a matching relative
+`.claude/<entry>` symlink too. `tests/claude-layout.test.sh` checks that each
+root entry has one and that each is a tracked symlink to `../<entry>`.
+
+Windows clones need `core.symlinks=true` (for example
+`git clone -c core.symlinks=true <url>`), or the symlinks check out as plain
+text files.
+
+Existing clones from before this layout need a one-time migration:
+
+1. Remove any active worktrees (`git worktree list`, then
+   `git worktree remove <path>`) before pulling.
+2. Pull, then run `git worktree prune`.
+3. Delete the leftover gitignored `worktrees/` directory at the repo root,
+   where old-layout worktrees lived.
+4. Move any root `settings.local.json` into `.claude/`, since Claude Code now
+   reads it from there.
 
 ## Testing prompt changes
 
