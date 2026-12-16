@@ -33,6 +33,8 @@ RUNTIME_SCRIPTS = [
 
 NON_EXECUTABLE_SCRIPTS = {"lib-gh-helpers.sh"}
 
+ALL_TARGETS = ["claude", "opencode"]
+
 PARTIAL_RE = re.compile(r"^\{\{>\s*([a-z0-9-]+)\s*\}\}$", re.MULTILINE)
 UNEXPANDED_RE = re.compile(r"\{\{[^{}\n]+\}\}")
 
@@ -169,13 +171,16 @@ def compile_claude_tools(capabilities: dict[str, Any]) -> list[str]:
 
 def compile_opencode_agent_permissions(
     capabilities: dict[str, Any],
+    skill_scoped: bool = False,
 ) -> list[dict[str, str]]:
     rules: list[dict[str, str]] = []
 
     def rule(action: str, resource: str, effect: str) -> None:
         rules.append({"action": action, "resource": resource, "effect": effect})
 
-    read_cap = capabilities.get("read", "all")
+    # Skill-scoped agents are restricted only while their skill runs; that is
+    # enforced by the plugin, so no declarative read/edit/search rules here.
+    read_cap = "all" if skill_scoped else capabilities.get("read", "all")
     if read_cap == "none":
         rule("read", "*", "deny")
         rule("glob", "*", "deny")
@@ -193,7 +198,7 @@ def compile_opencode_agent_permissions(
         rule("read", "/tmp/*", "allow")
         rule("read", "/private/tmp/*", "allow")
 
-    write_cap = capabilities.get("write", "none")
+    write_cap = [] if skill_scoped else capabilities.get("write", "none")
     if write_cap == "none":
         rule("edit", "*", "deny")
     elif isinstance(write_cap, list):
@@ -277,7 +282,12 @@ def agent_denial_messages(
     elif read_cap == "none":
         msgs["read"] = f"{name} must not read repository files."
 
-    if write_cap == "none":
+    if write_cap == []:
+        msgs["write"] = (
+            f"{name} must not modify repository files — dispatch senior-engineer for code "
+            "changes. Scratch files outside the repository (e.g. under /tmp) are unaffected."
+        )
+    elif write_cap == "none":
         msgs["write"] = (
             f"{name} is read-only ({harness_dir}/agents/{name}.md) — "
             "it must not modify any file. Dispatch senior-engineer for code changes."
@@ -316,6 +326,13 @@ def agent_denial_messages(
     return msgs
 
 
+def agents_for_target(
+    agents: list[tuple[str, dict[str, Any], str]], target: str
+) -> list[tuple[str, dict[str, Any], str]]:
+    """Agents whose optional `targets` frontmatter list includes `target` (default: all)."""
+    return [a for a in agents if target in a[1].get("targets", ALL_TARGETS)]
+
+
 def build_boundaries_json(
     harness: dict[str, Any],
     agents: list[tuple[str, dict[str, Any], str]],
@@ -334,6 +351,14 @@ def build_boundaries_json(
             "subagents": list(caps.get("subagents", [])),
             "messages": agent_denial_messages(stem, caps, target),
         }
+        if fm.get("skill_scoped") is True:
+            agents_map[stem]["skill_scoped"] = True
+
+    extra: dict[str, Any] = {}
+    if target == "opencode":
+        extra["denied_subagents"] = list(
+            harness["opencode_builtins"]["denied_subagents"]
+        )
 
     return {
         "harness_dir": harness_dir,
@@ -342,6 +367,7 @@ def build_boundaries_json(
         "path_classes": harness["path_classes"],
         "shell_guards": harness["shell_guards"],
         "worktree_coordinator": harness["worktree_coordinator"],
+        **extra,
         "agents": agents_map,
     }
 
@@ -392,12 +418,14 @@ def format_opencode_frontmatter(
 ) -> str:
     caps = fm["capabilities"]
     hex_color = colors[fm["color"]]
-    perms = compile_opencode_agent_permissions(caps)
+    perms = compile_opencode_agent_permissions(
+        caps, skill_scoped=fm.get("skill_scoped") is True
+    )
     lines = [
         "---",
         f"name: {json.dumps(fm['name'], ensure_ascii=False)}",
         f"description: {json.dumps(fm['description'], ensure_ascii=False)}",
-        "mode: subagent",
+        f"mode: {fm.get('mode', 'subagent')}",
         f"color: {json.dumps(hex_color)}",
         "permissions:",
     ]
@@ -422,6 +450,7 @@ def build_claude_target(
     profile = harness["profiles"].get(profile_name)
     if not profile or profile.get("target") != "claude":
         raise ValueError(f"invalid claude profile: {profile_name}")
+    agents = agents_for_target(agents, "claude")
 
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -507,6 +536,7 @@ def build_opencode_target(
     profile = harness["profiles"].get(profile_name)
     if not profile or profile.get("target") != "opencode":
         raise ValueError(f"invalid opencode profile: {profile_name}")
+    agents = agents_for_target(agents, "opencode")
 
     if out_dir.exists():
         shutil.rmtree(out_dir)
@@ -554,11 +584,19 @@ def build_opencode_target(
         for pat in harness["shell"]["deny"]
     ]
 
+    builtins = harness["opencode_builtins"]
+    for name in builtins["denied_subagents"]:
+        permissions.append({"action": "subagent", "resource": name, "effect": "deny"})
+
     agents_cfg: dict[str, Any] = {}
+    for name in builtins["disabled"]:
+        agents_cfg[name] = {"disabled": True}
+    for name in builtins["hidden"]:
+        agents_cfg[name] = {"hidden": True}
     tier_models: dict[str, str] = profile.get("tiers", {})
     for stem, fm, _ in agents:
         entry: dict[str, Any] = {
-            "mode": "subagent",
+            "mode": fm.get("mode", "subagent"),
             "color": colors[fm["color"]],
         }
         tier_model = tier_models.get(fm["tier"])
@@ -571,6 +609,7 @@ def build_opencode_target(
     }
     if profile.get("default_model"):
         opencode_cfg["model"] = profile["default_model"]
+    opencode_cfg["default_agent"] = builtins["default_agent"]
     opencode_cfg["experimental"] = {"subagent_depth": 2}
     opencode_cfg["worktree"] = {"directory": ".opencode/worktrees"}
     opencode_cfg["websearch"] = {"provider": "random"}
@@ -643,6 +682,17 @@ def load_canonical_agents(agents_dir: Path) -> list[tuple[str, dict[str, Any], s
                 raise ValueError(
                     f"{path}: missing required frontmatter key {required!r}"
                 )
+        targets = fm.get("targets", ALL_TARGETS)
+        if (
+            not isinstance(targets, list)
+            or not targets
+            or any(t not in ALL_TARGETS for t in targets)
+        ):
+            raise ValueError(
+                f"{path}: 'targets' must be a non-empty list of {ALL_TARGETS}"
+            )
+        if fm.get("mode", "subagent") not in ("primary", "subagent"):
+            raise ValueError(f"{path}: 'mode' must be 'primary' or 'subagent'")
         items.append((stem, fm, body))
     if not items:
         raise ValueError(f"no agent definitions found in {agents_dir}")

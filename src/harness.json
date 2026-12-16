@@ -13,7 +13,8 @@
         "reasoning": { "model": "opus", "effort": "high" },
         "coding": { "model": "sonnet", "effort": "low" },
         "fast": { "model": "haiku", "effort": "low" },
-        "writing": { "model": "haiku", "effort": "high" }
+        "writing": { "model": "haiku", "effort": "high" },
+        "liaison": { "model": "sonnet", "effort": "low" }
       }
     },
     "gemini-api": {
@@ -23,7 +24,8 @@
         "reasoning": "google/gemini-4-carbon#high",
         "coding": "google/gemini-4-neon#low",
         "fast": "google/gemini-4-hydrogen#low",
-        "writing": "google/gemini-4-hydrogen#high"
+        "writing": "google/gemini-4-hydrogen#high",
+        "liaison": "google/gemini-4-neon#low"
       },
       "providers": {
         "google": {
@@ -62,7 +64,8 @@
         "reasoning": "google-vertex/gemini-4-carbon#high",
         "coding": "google-vertex/gemini-4-neon#low",
         "fast": "google-vertex/gemini-4-hydrogen#low",
-        "writing": "google-vertex/gemini-4-hydrogen#high"
+        "writing": "google-vertex/gemini-4-hydrogen#high",
+        "liaison": "google-vertex/gemini-4-neon#low"
       },
       "providers": {
         "google-vertex": {
@@ -98,6 +101,12 @@
       "target": "opencode",
       "tiers": {}
     }
+  },
+  "opencode_builtins": {
+    "default_agent": "liaison",
+    "disabled": ["plan", "general", "explore"],
+    "hidden": ["build"],
+    "denied_subagents": ["general", "explore"]
   },
   "path_classes": {
     "docs": {
@@ -250,6 +259,6 @@
   },
   "worktree_coordinator": {
     "allow_write_classes": ["docs", "plans"],
-    "deny_message": "This session is coordinating a worktree-based task (e.g. custom-agent-plan) — dispatch project-orchestrator/senior-engineer to edit source instead of editing directly from the root session. A scratch file outside the worktree (e.g. under /tmp, for staging a gh --body-file) is unaffected by this rule."
+    "deny_message": "The liaison and any agent without its own boundaries rule must not edit source inside a task worktree (e.g. custom-agent-plan) — dispatch project-orchestrator/senior-engineer instead. A scratch file outside the worktree (e.g. under /tmp, for staging a gh --body-file) is unaffected by this rule."
   }
 }
