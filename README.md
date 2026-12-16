@@ -40,7 +40,7 @@ scripts/
 └── lib-gh-helpers.sh                    # Shared runtime helper library
 dist/                                    # Gitignored locally; published by CI to dist/* branches
 ├── claude/                              # Linked from ./.claude/<entry> for local testing
-└── opencode/                            # Symlinked at ./.opencode for local testing
+└── opencode/                            # Linked per entry from ./.opencode/<entry> for local testing
 ```
 
 ### Model Tiers & Profiles (`src/harness.json`)
@@ -98,7 +98,7 @@ task branch is never held by a worktree and you can `git switch` to it in your
 main checkout. Pushes from a worktree name the task branch explicitly, as
 `git push origin HEAD:<branch>`, rather than a bare `git push`.
 
-The liaison boundary is intentionally *not* hook-enforced. The host session
+The liaison boundary is not hook-enforced on Claude Code. The host session
 running `custom-agent-plan` is the **liaison** (the `liaison` primary agent on
 OpenCode, the main session on Claude Code). It owns PR comments, gates,
 Progress, worktree, branch and PR mechanics, and the dispatch loop. The
@@ -167,8 +167,8 @@ git commit -m "Update .opencode submodule"
 ## Developing & building locally
 
 Edit files in `src/` and `scripts/`, then compile both targets into `dist/`
-(linked locally by `.opencode -> dist/opencode` and the per-entry symlinks in
-`.claude/`; see "Working on this repo itself"):
+(linked locally by the per-entry symlinks in `.claude/` and `.opencode/`; see
+"Working on this repo itself"):
 
 ```bash
 python3 scripts/build-harness.py
@@ -181,7 +181,7 @@ python3 scripts/build-harness.py --check
 bash scripts/check-prompt-invariants.sh
 bash tests/pr-new-comments.test.sh
 bash tests/delete-pushed-branch.test.sh
-bash tests/claude-layout.test.sh
+bash tests/harness-layout.test.sh
 bash tests/enforce-boundaries.test.sh
 bash tests/subagent-sidebar.test.sh
 bash tests/tick-progress.test.sh
@@ -189,19 +189,22 @@ bash tests/tick-progress.test.sh
 
 ## Working on this repo itself
 
-`.claude/` here is a real directory holding one relative symlink per entry
-Claude Code reads: `agents`, `skills`, `hooks`, `scripts` and `settings.json`,
-each pointing to `../dist/claude/<entry>`. It is not a single
-`.claude -> dist/claude` link, because Claude Code refuses `EnterWorktree` when
-`.claude`, `.claude/worktrees` or `.claude/worktrees/<name>` is a symlink.
-Worktrees land in `.claude/worktrees/`, which is gitignored. The links dangle
-until `dist/` exists, so run `python3 scripts/build-harness.py` after cloning
-and after editing `src/`. `.opencode -> dist/opencode` is a single symlink.
+`.claude/` and `.opencode/` here are real directories, each holding one relative
+symlink per entry the harness reads. `.claude/` has `agents`, `skills`, `hooks`,
+`scripts` and `settings.json`; `.opencode/` has `agents`, `plugins`, `scripts`,
+`skills` and `opencode.jsonc`. Each points to `../dist/<target>/<entry>`. Neither
+is a single directory link (`.claude -> dist/claude`), because Claude Code
+refuses `EnterWorktree` when `.claude`, `.claude/worktrees` or
+`.claude/worktrees/<name>` is a symlink, and `.opencode` mirrors that layout.
+Worktrees land in `.claude/worktrees/` and `.opencode/worktrees/`, which are
+gitignored. The links dangle until `dist/` exists, so run
+`python3 scripts/build-harness.py` after cloning and after editing `src/`.
 
-If the build output gains an entry Claude Code reads, add a matching relative
-`.claude/<entry>` symlink too. `tests/claude-layout.test.sh` checks that each
-`dist/claude/` entry has one and that each is a tracked symlink to
-`../dist/claude/<entry>`.
+If the build output gains an entry Claude Code or OpenCode reads, add a matching
+relative `.claude/<entry>` or `.opencode/<entry>` symlink too.
+`tests/harness-layout.test.sh` checks both layouts: each `dist/<target>/` entry
+has a tracked symlink to `../dist/<target>/<entry>`, and neither directory is a
+symlink or has tracked files under `worktrees/`.
 
 Windows clones need `core.symlinks=true` (for example
 `git clone -c core.symlinks=true <url>`), or the symlinks check out as plain
@@ -217,6 +220,17 @@ Existing clones from before this layout need a one-time migration:
 4. Move any root `settings.local.json` into `.claude/`, since Claude Code now
    reads it from there.
 5. Run `python3 scripts/build-harness.py` to create `dist/`.
+
+Existing OpenCode clones, where `.opencode` was a single symlink to
+`dist/opencode`, need a separate one-time migration. Worktrees created under the
+old symlink physically live in `dist/opencode/worktrees`, and any rebuild deletes
+them, so remove them first:
+
+1. Remove any active OpenCode worktrees (`git worktree list`, then
+   `git worktree remove <path>`) before pulling.
+2. Pull, then run `git worktree prune`.
+3. Run `python3 scripts/build-harness.py` to recreate `dist/` and the per-entry
+   links in `.opencode/`.
 
 ## Dual-runner A/B prompt testing (`scripts/prompt-ab-test.sh`)
 
