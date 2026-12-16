@@ -111,7 +111,6 @@ for tgt in claude opencode; do
     'gh pr create --draft --head <prefix>/<slug> --base <base branch> --title "<task summary>" --body-file /tmp/<task>/pr_body.md' \
     'gh pr comment <PR> --body-file <path>' \
     'gh pr edit <PR> --body-file <path>' \
-    'gh pr view <PR> --json comments' \
     "cat > /tmp/<task>/pr_body.md <<'EOF'" \
     'fix/' 'feat/' 'chore/' 'docs/' 'test/' 'refactor/' \
     'no harness/model prefix such as `claude/`, `opencode/`, or `gemini/`' \
