@@ -54,11 +54,12 @@ hardcoding vendor model IDs:
 | `coding` | `senior-engineer` | `google/gemini-4-neon#low` | `google-vertex/gemini-4-neon#low` | `sonnet` (`effort: low`) |
 | `fast` | `junior-engineer`, `web-researcher` | `google/gemini-4-hydrogen#low` | `google-vertex/gemini-4-hydrogen#low` | `haiku` (`effort: low`) |
 | `writing` | `technical-writer` | `google/gemini-4-hydrogen#high` | `google-vertex/gemini-4-hydrogen#high` | `haiku` (`effort: high`) |
+| `liaison` | `liaison` (OpenCode primary agent) | `google/gemini-4-neon#low` | `google-vertex/gemini-4-neon#low` | `sonnet` (`effort: low`), unused: Claude Code has no `liaison` agent yet |
 
 `gemini-api` sets the default OpenCode session model (`default_model`) to
 `google/gemini-4-carbon`, and `gemini-vertex` sets it to
 `google-vertex/gemini-4-carbon`. Passing `--opencode-profile model-agnostic` to `scripts/build-harness.py` omits
-per-agent `model` assignments in `opencode.jsonc` so every subagent inherits the
+per-agent `model` assignments in `opencode.jsonc` so every agent, `liaison` included, inherits the
 active OpenCode session model (`/models` or `opencode run --model ...`). This profile
 makes the OpenCode distribution completely model-agnostic and provider-neutral.
 
@@ -74,12 +75,16 @@ technically in **both** targets from a single generated `boundaries.json`:
   `permissions` (`read`, `edit`, `webfetch`, `websearch`, `subagent`, `shell`) +
   top-level `policies` (`tool.use` hard-denies) in `opencode.jsonc`, and
   dynamically via `plugins/enforce-boundaries/index.ts` (`ctx.permission.hook("evaluate")`
-  and `ctx.tool.hook("execute.before")`), including shell-bypass guards and the
-  `.opencode/worktrees/` primary-session coordinator guard.
+  and `ctx.tool.hook("execute.before")`), including shell-bypass guards, the
+  fail-closed worktree guard for `.opencode/worktrees/` (a subagent without a
+  boundaries rule cannot edit source there), and a block on worktree
+  create/remove/session-move tools for every subagent.
 - **Claude Code (`dist/claude/`):** Enforced via `tools:` frontmatter and the
   `PreToolUse` hook `hooks/enforce-agent-boundaries.sh` reading
-  `hooks/boundaries.json`, including the `.claude/worktrees/` root-session
-  coordinator guard.
+  `hooks/boundaries.json`, including the fail-closed worktree guard for
+  `.claude/worktrees/`: the liaison (the main session) and any subagent without a
+  boundaries rule (`general-purpose`, `Explore`, etc.) cannot write source inside
+  a worktree.
 
 Scope is matched on path shape at any depth: `docs/` and `plans/` match nested
 subdirectories (`services/api/docs/`), and `README.md`, `AGENTS.md`, and
@@ -92,6 +97,16 @@ Local runs of `custom-agent-plan` keep each worktree on a throwaway branch
 task branch is never held by a worktree and you can `git switch` to it in your
 main checkout. Pushes from a worktree name the task branch explicitly, as
 `git push origin HEAD:<branch>`, rather than a bare `git push`.
+
+The liaison boundary is intentionally *not* hook-enforced. The host session
+running `custom-agent-plan` is the **liaison** (the `liaison` primary agent on
+OpenCode, the main session on Claude Code). It owns PR comments, gates,
+Progress, worktree, branch and PR mechanics, and the dispatch loop. The
+`project-orchestrator` owns diagnosis, planning, verification and judgement.
+On Claude Code this split is prompt-level only, since the hook cannot tell a
+dispatch from a diagnosis. On OpenCode the liaison's no-code-read limits are
+enforced by the plugin only while the skill is active; outside the skill the
+liaison is a normal assistant with its full tool set.
 
 ## Adding this repo as a submodule
 
@@ -110,6 +125,11 @@ OpenCode automatically discovers `.opencode/opencode.jsonc`,
 created via `tools.opencode.worktree_create` are placed under
 `.opencode/worktrees/<name>`, so `../../scripts/<script>` resolves identically to
 Claude Code.
+
+The distributed `opencode.jsonc` sets `default_agent` to `liaison`, so a plain
+OpenCode session opens in the liaison. The built-in `plan`, `general` and
+`explore` agents are disabled and `build` is hidden. Spawning `general` and
+`explore` subagents is denied.
 
 The OpenCode distribution also bundles the `subagent-sidebar` TUI plugin
 (`plugins/subagent-sidebar`), which adds an interactive hierarchy of active

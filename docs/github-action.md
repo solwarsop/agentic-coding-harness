@@ -24,6 +24,8 @@ git submodule add -b dist/opencode https://github.com/solwarsop/agentic-coding-h
 
 Every approval or decision gate ends the job; reply with an `@agent` comment **on the PR** to continue.
 
+`opencode run` starts the `liaison` primary agent by default (`default_agent` in the distributed `opencode.jsonc`). The `@custom-agent-plan` prefix in the commands below still asks it to use the skill for code-changing requests.
+
 ### Option A: Gemini Developer API (`GEMINI_API_KEY`, default `gemini-api` profile)
 
 ```yaml
