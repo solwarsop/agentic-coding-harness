@@ -23,7 +23,58 @@ transform() {
   '
 }
 
-usage() { echo "usage: $0 <owner/repo> <comment-id> <step-number> | --body <owner/repo> <comment-id> | --set-body <owner/repo> <comment-id> <file> | --transform-only <step-number>" >&2; exit 2; }
+validate_no_heading_checkboxes() {
+  if grep -qE '^#{1,6}[[:space:]]+\[[ xX]\]' "$1"; then
+    echo "error: checkboxes must be list items (- [ ]), not headings (### [ ])" >&2
+    exit 2
+  fi
+}
+
+usage() { echo "usage: $0 <owner/repo> <comment-id> <step-number> | --body <owner/repo> <comment-id> | --set-body <owner/repo> <comment-id> <file> | --upsert <owner/repo> <pr> <file> | --transform-only <step-number>" >&2; exit 2; }
+
+if [ "${1:-}" = "--upsert" ]; then
+  [ "$#" -eq 4 ] && valid_repo "$2" && valid_num "$3" || usage
+  payload_copy=""
+  trap '[ -z "$payload_copy" ] || rm -f "$payload_copy"' EXIT
+  check_payload_file "body file" "$4"
+  validate_no_heading_checkboxes "$payload_copy"
+  
+  sig=$(awk '{ sub(/^[ \t\r]+/, ""); sub(/[ \t\r]+$/, "") } length($0) > 0 { print; exit }' "$payload_copy")
+  if [ -z "$sig" ]; then
+    echo "error: body file has no non-empty lines" >&2
+    exit 2
+  fi
+  if [[ "$sig" != "**🤖 Agent — Progress"* && "$sig" != "**🤖 Claude — Progress"* ]]; then
+    echo "error: body file signature must start with **🤖 Agent — Progress or **🤖 Claude — Progress" >&2
+    exit 2
+  fi
+  
+  rc=0
+  set -o pipefail
+  existing_id=$(gh api --paginate "repos/$2/issues/$3/comments" | jq -rs '
+    add // [] | map({ id: .id, body: .body } | select(.body != null and .body != "") |
+      .body = (.body | split("\n") | map(sub("^[ \t\r]+"; "") | sub("[ \t\r]+$"; "")) | map(select(length > 0)) | .[0]) |
+      select(.body == $sig)) | last | .id // empty
+  ' --arg sig "$sig") || rc=$?
+  set +o pipefail
+  [ "$rc" -eq 4 ] && rc=1
+  [ "$rc" -eq 0 ] || exit "$rc"
+  
+  if [ -n "$existing_id" ]; then
+    rc=0
+    gh api --method PATCH "repos/$2/issues/comments/$existing_id" -F body=@"$payload_copy" > /dev/null || rc=$?
+    [ "$rc" -eq 4 ] && rc=1
+    [ "$rc" -eq 0 ] || exit "$rc"
+    echo "$existing_id"
+  else
+    rc=0
+    new_id=$(gh api --method POST "repos/$2/issues/$3/comments" -F body=@"$payload_copy" --jq .id) || rc=$?
+    [ "$rc" -eq 4 ] && rc=1
+    [ "$rc" -eq 0 ] || exit "$rc"
+    echo "$new_id"
+  fi
+  exit 0
+fi
 
 if [ "${1:-}" = "--transform-only" ]; then
   [ "$#" -eq 2 ] && valid_num "$2" || usage
@@ -45,6 +96,7 @@ if [ "${1:-}" = "--set-body" ]; then
   payload_copy=""
   trap '[ -z "$payload_copy" ] || rm -f "$payload_copy"' EXIT
   check_payload_file "body file" "$4"
+  validate_no_heading_checkboxes "$payload_copy"
   rc=0
   gh api --method PATCH "repos/$2/issues/comments/$3" -F body=@"$payload_copy" > /dev/null || rc=$?
   [ "$rc" -eq 4 ] && rc=1 # gh's own exit 4 (auth) must not escape
