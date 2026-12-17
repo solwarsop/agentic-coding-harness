@@ -87,6 +87,7 @@ agentic-coding-harness/
 │               └── index.ts                 # V2 @opencode/plugin reading generated boundaries.json
 ├── scripts/
 │   ├── build-harness.py                     # Deterministic compiler (Python 3 stdlib only, zero pip deps)
+│   ├── link-harness.py                      # Host-repo builder & per-entry .claude/.opencode symlink installer
 │   ├── check-prompt-invariants.sh           # Validates src/ and compiled dist/{claude,opencode}
 │   ├── prompt-ab-test.sh                    # Dual-runner (--runner opencode|claude) A/B evaluation suite
 │   ├── tick-progress.sh                     # Shared runtime script (copied into both dist targets)
@@ -187,10 +188,10 @@ To avoid turning Markdown prompts into a complex templating language, `scripts/b
 
 ## Distribution & Submodule Consumption Model
 
-Host repositories expect to mount a single directory directly at `.claude` or `.opencode` without running a build step of their own.
+Host repositories can either mount a prebuilt target branch directly at `.claude` or `.opencode` without running a build step of their own, or mount `main` once at `agentic-coding-harness/` and link per-entry symlinks with `scripts/link-harness.py`.
 
 ### Primary Distribution: Automated Target Branches (`dist/claude` & `dist/opencode`)
-A GitHub Actions workflow (`.github/workflows/build-dist.yml`) runs `python3 scripts/build-harness.py` on every push to `main`, verifies invariants, and force-publishes the root-flattened contents of `dist/claude/` and `dist/opencode/` to two dedicated branches:
+A GitHub Actions workflow (`.github/workflows/build-dist.yml`) runs `python3 scripts/build-harness.py` on every push to `main`, verifies invariants, and force-publishes the root-flattened contents of `dist/claude/` and `dist/opencode/` (each including a generated `.gitignore` for `worktrees/`, `*.local.*`, `agent-memory/`, `*.lock`, and `.DS_Store`) to two dedicated branches:
 
 - **For OpenCode + Gemini repositories:**
   ```bash
@@ -200,7 +201,12 @@ A GitHub Actions workflow (`.github/workflows/build-dist.yml`) runs `python3 scr
   ```bash
   git submodule add -b dist/claude https://github.com/solwarsop/agentic-coding-harness.git .claude
   ```
-- **For repositories using both:** Add both submodules (or mount one and symlink/configure as needed); existing `.claude` consumers can switch their `.gitmodules` branch to `dist/claude` seamlessly.
+- **For repositories using both (or custom OpenCode profiles):** Either add both prebuilt submodules above, or mount `main` once at `agentic-coding-harness/` and run `python3 agentic-coding-harness/scripts/link-harness.py`:
+  ```bash
+  git submodule add https://github.com/solwarsop/agentic-coding-harness.git agentic-coding-harness
+  python3 agentic-coding-harness/scripts/link-harness.py
+  ```
+  `scripts/link-harness.py` builds `agentic-coding-harness/dist/{claude,opencode}` (forwarding `--target`, `--claude-profile`, and `--opencode-profile`), creates real `.claude/` and `.opencode/` directories populated with relative per-entry symlinks (`../agentic-coding-harness/dist/<target>/<entry>`, skipping dotfiles such as `.gitignore`), migrates legacy single-directory symlinks in place with fail-closed live-worktree and collision guards, and leaves `.claude/worktrees/` and `.opencode/worktrees/` as real host-repo directories (with CI running `python3 agentic-coding-harness/scripts/build-harness.py` after checkout). Existing `.claude` consumers can also switch their `.gitmodules` branch to `dist/claude` seamlessly.
 
 ### Local Development Inside This Repository
 - `dist/` is gitignored on `main` and generated locally via `scripts/build-harness.py`.
