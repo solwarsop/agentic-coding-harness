@@ -691,7 +691,7 @@ def build_opencode_target(
         for f in sorted(sidebar_src.glob(ext)):
             shutil.copyfile(f, sidebar_dst / f.name)
 
-    # 5. scripts/*.sh + .gitignore
+    # 6. scripts/*.sh + .gitignore
     copy_runtime_scripts(scripts_dir, out_dir / "scripts")
     (out_dir / ".gitignore").write_text(DIST_GITIGNORE, encoding="utf-8")
 

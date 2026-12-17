@@ -84,12 +84,15 @@ def _link_target(host_dir: Path, target_dist: Path, entries: list[Path]) -> None
 
 def _check_gitignore_reminder(project_dir: Path, rel_host_dir: str) -> None:
     probe = f"{rel_host_dir}/worktrees/"
-    res = subprocess.run(
-        ["git", "-C", str(project_dir), "check-ignore", "-q", probe],
-        check=False,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    try:
+        res = subprocess.run(
+            ["git", "-C", str(project_dir), "check-ignore", "-q", probe],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        return
     if res.returncode == 1:
         print(
             f"Note: {probe} is not ignored by git in {project_dir}; "
@@ -139,20 +142,32 @@ def main() -> int:
     args = parser.parse_args()
 
     project_dir = args.project_dir.resolve()
+    if not project_dir.is_dir():
+        print(
+            f"ERROR: --project-dir is not an existing directory: {project_dir}",
+            file=sys.stderr,
+        )
+        return 1
+
     out_dir = args.out_dir.resolve()
     targets = _selected_targets(args.target)
 
     # Pre-build live-worktree guard across all selected targets.
     for tgt in targets:
         target_dist = out_dir / tgt
-        if _has_live_worktrees(target_dist):
-            print(
-                f"ERROR: {target_dist / 'worktrees'} contains active worktrees "
-                f"(or is a symlink). Run `git worktree remove` on active worktrees "
-                f"before rebuilding or migrating.",
-                file=sys.stderr,
-            )
-            return 1
+        host_dir = project_dir / f".{tgt}"
+        checked = [target_dist]
+        if host_dir.is_symlink():
+            checked.append(host_dir)
+        for root in checked:
+            if _has_live_worktrees(root):
+                print(
+                    f"ERROR: {root / 'worktrees'} contains active worktrees "
+                    f"(or is a symlink). Run `git worktree remove` on active worktrees "
+                    f"before rebuilding or migrating.",
+                    file=sys.stderr,
+                )
+                return 1
 
     if not args.no_build:
         build_cmd = [

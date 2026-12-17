@@ -52,7 +52,7 @@ python3 "$LINK" --project-dir "$HOST2" --out-dir "$OUT2" >/dev/null
 assert_link "$HOST2/.claude/agents" "../agentic-coding-harness/dist/claude/agents"
 assert_link "$HOST2/.opencode/agents" "../agentic-coding-harness/dist/opencode/agents"
 
-# 4. Fail-closed refusal when dist/<target>/worktrees/<slug> is non-empty (link & build).
+# 4. Fail-closed refusal when dist/<target>/worktrees is non-empty or a symlink (link & build).
 mkdir -p "$OUT2/claude/worktrees/active-wt"
 if python3 "$LINK" --project-dir "$HOST2" --out-dir "$OUT2" 2>/dev/null; then
   fail "link-harness.py should fail when dist/claude/worktrees is non-empty"
@@ -63,7 +63,17 @@ fi
 [ -d "$OUT2/claude/worktrees/active-wt" ] || fail "worktree dir was deleted despite guard"
 rm -rf "$OUT2/claude/worktrees"
 
-# 5. Fail-closed refusal on real file/dir collision or symlinked worktrees.
+ln -s "/tmp/some-dist-wt" "$OUT2/claude/worktrees"
+if python3 "$LINK" --project-dir "$HOST2" --out-dir "$OUT2" --target claude 2>/dev/null; then
+  fail "link-harness.py should fail when dist/claude/worktrees is a symlink"
+fi
+if python3 "$BUILD" --out-dir "$OUT2" --target claude 2>/dev/null; then
+  fail "build-harness.py should fail when dist/claude/worktrees is a symlink"
+fi
+rm -f "$OUT2/claude/worktrees"
+
+# 5. Fail-closed refusal on real file/dir collision, symlinked worktrees,
+#    non-dir <host-dir>, invalid --project-dir, or legacy symlink with live worktrees.
 HOST3="$TMP_BASE/host3"
 mkdir -p "$HOST3/.claude/agents"
 if python3 "$LINK" --project-dir "$HOST3" --out-dir "$OUT1" --no-build --target claude 2>/dev/null; then
@@ -77,6 +87,34 @@ ln -s "/tmp/some-wt" "$HOST4/.claude/worktrees"
 if python3 "$LINK" --project-dir "$HOST4" --out-dir "$OUT1" --no-build --target claude 2>/dev/null; then
   fail "link-harness.py should fail when .claude/worktrees is a symlink"
 fi
+
+HOST_FILE="$TMP_BASE/host-file"
+mkdir -p "$HOST_FILE"
+echo "not-a-dir" > "$HOST_FILE/.claude"
+if python3 "$LINK" --project-dir "$HOST_FILE" --out-dir "$OUT1" --no-build --target claude 2>/dev/null; then
+  fail "link-harness.py should fail when .claude is a regular file"
+fi
+[ -f "$HOST_FILE/.claude" ] && [ ! -L "$HOST_FILE/.claude" ] || fail "regular file .claude was modified"
+
+if python3 "$LINK" --project-dir "$TMP_BASE/does-not-exist" --out-dir "$OUT1" --no-build 2>/dev/null; then
+  fail "link-harness.py should fail when --project-dir does not exist"
+fi
+[ ! -e "$TMP_BASE/does-not-exist" ] || fail "nonexistent --project-dir should not be created"
+
+PROJ_FILE="$TMP_BASE/project-as-file"
+echo "file" > "$PROJ_FILE"
+if python3 "$LINK" --project-dir "$PROJ_FILE" --out-dir "$OUT1" --no-build 2>/dev/null; then
+  fail "link-harness.py should fail when --project-dir is a regular file"
+fi
+
+HOST_EXT="$TMP_BASE/host-ext-legacy"
+EXT_DIST="$TMP_BASE/external-dist/claude"
+mkdir -p "$HOST_EXT" "$EXT_DIST/worktrees/live-wt"
+ln -s "$EXT_DIST" "$HOST_EXT/.claude"
+if python3 "$LINK" --project-dir "$HOST_EXT" --out-dir "$OUT1" --no-build --target claude 2>/dev/null; then
+  fail "link-harness.py should fail when legacy .claude symlink has non-empty worktrees/"
+fi
+[ -L "$HOST_EXT/.claude" ] || fail "legacy .claude symlink with live worktrees was unlinked"
 
 # 6. Stale-link pruning when an entry previously pointing into dist/<target>/ is removed.
 ln -s "../agentic-coding-harness/dist/claude/obsolete-entry" "$HOST1/.claude/obsolete-entry"
