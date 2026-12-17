@@ -3,3 +3,4 @@
 **/agent-memory/**
 **/worktrees/**
 *.lock
+dist/
