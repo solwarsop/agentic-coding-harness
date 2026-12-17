@@ -145,6 +145,7 @@
       "git fetch*",
       "git push*",
       "git ls-remote*",
+      "git grep*",
       "git worktree list*",
       "git worktree remove*",
       "gh repo view*",
@@ -183,6 +184,8 @@
     ],
     "deny": [
       "git push --force*",
+      "git grep*O*",
+      "git grep*--op*",
       "git push * --force*",
       "git push -f*",
       "git push * -f*",

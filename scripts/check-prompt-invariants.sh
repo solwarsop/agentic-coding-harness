@@ -158,8 +158,15 @@ for tgt in claude opencode; do
     '### Already confirmed clean' \
     'n/a — pass 1' \
     '**Type:** Bug|Task · **Priority:** High|Medium|Low · **Effort:** Small|Medium|Large' \
-    'Correctness`, `Security`, `Style`, `Tests`, `Domain invariant`, `Mechanical (lint)`, `Mechanical (typecheck)`' \
+    'Correctness`, `Security`, `Style`, `Tests`, `Domain invariant`, `Mechanical (lint)`, `Mechanical (typecheck)`, `Redundancy`' \
+    '### 7. Reuse and redundancy' '### Reuse and redundancy' \
+    'seven confirmation sections' \
     'Output raw Markdown headings directly — do not wrap your response in an outer Markdown code fence.'
+
+  check "$base/agents/senior-engineer.md" 'Reuse before writing'
+  check "$base/agents/junior-engineer.md" 'Reuse scan'
+  check "$base/agents/project-orchestrator.md" 'Existing Code & Reuse' 'Alternative Plan'
+  check "$skill" 'Existing Code & Reuse' 'Alternative Plan'
 
   check "$base/agents/project-orchestrator.md" \
     '## 📋 Project Orchestrator — Plan Mode' \
