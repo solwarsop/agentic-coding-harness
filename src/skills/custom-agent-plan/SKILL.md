@@ -31,7 +31,7 @@ GitHub auto-links `#n` in comments, descriptions, issue bodies and commit messag
 
 Applies to code files (source, scripts, tests); Markdown/prompts, generated, vendored, lockfile and fixture/data files are exempt.
 
-- **Guideline.** Follow the host `{{INSTRUCTIONS_FILE}}`'s file-length guidance if it has any; otherwise a hand-written code file over about 400 lines is a signal to split along responsibility lines. It is overridable, not a hard limit.
+- **Guideline.** Follow the host `{{INSTRUCTIONS_FILE}}`'s file-length guidance if it has any; otherwise a hand-written code file over about 500 lines is a signal to split along responsibility lines. It is overridable, not a hard limit.
 - **Estimates.** The plan gives an estimated resulting line count for every code file it creates or modifies (current count plus expected change for modified files).
 - **Overrun.** A file overruns when its actual lines exceed the estimate by more than 50% and by at least 100 lines, or when a file estimated under the guideline ends up over it. A file with no estimate is checked against the guideline only, and only if this PR created or grew it. Undershoots are ignored.
 
