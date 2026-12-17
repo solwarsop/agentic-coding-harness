@@ -5,8 +5,9 @@
 #   compact JSON line per item (kind,id,author,created_at,updated_at,edited,state,path,line,url,body); no item lines = nothing new.
 # --anchor (leading flag only) adds, between `cutoff=` and the items: `anchor=<compact JSON>` (the newest signed item, plus `signature` = the
 #   kind from `**🤖 Agent — <Kind>**`; `anchor=` when none) and `progress=<compact JSON>` (the newest signed item whose kind starts with
-#   `Progress`; `progress=` when none). Signed items are returned regardless of author association.
-# Cutoff is the later of <since> and the newest signed item (body starting `**🤖 Agent —` or legacy `**🤖 Claude —`). Skipped: signed items, bot authors
+#   `Progress`; `progress=` when none). Only trusted signed items count (bot authors, or OWNER/MEMBER/COLLABORATOR);
+#   signed items from other authors never become anchor=, progress= or the cutoff.
+# Cutoff is the later of <since> and the newest trusted signed item (body starting `**🤖 Agent —` or legacy `**🤖 Claude —`). Skipped: signed items, bot authors
 #   (user type Bot or login ending [bot]), other author associations, empty-body COMMENTED reviews, PENDING reviews.
 #   Kept: created or edited (updated_at) after the cutoff.
 # Known limits: review-body edits carry no timestamp so are undetectable; a human comment starting with the signature counts as
@@ -54,14 +55,15 @@ jq -r -c --argjson anchor "$anchor" --arg since "$since" --arg checked "$checked
     assoc: (.author_association // "")
   };
   def is_signed: (.body | (startswith("**🤖 Agent —") or startswith("**🤖 Claude —")));
+  def trusted_sig: is_signed and (.bot or .assoc == "OWNER" or .assoc == "MEMBER" or .assoc == "COLLABORATOR");
   def sig_kind: (.body | capture("^\\*\\*🤖 (Agent|Claude) — (?<k>[^*\n]*)\\*\\*") | .k | sub("\\s+$"; "")) // "";
   def pub: del(.bot, .assoc);
   ([ $issue[0][] | norm("issue_comment"; .created_at; (.updated_at // .created_at); null; null; null) ]
    + [ $reviews[0][] | norm("review"; (.submitted_at // ""); (.submitted_at // ""); .state; null; null) ]
    + [ $inline[0][] | norm("review_comment"; .created_at; (.updated_at // .created_at); null; .path; (.line // .original_line)) ]) as $all
-  | ($all | map(select(is_signed) | .created_at) | max // "") as $signed
+  | ($all | map(select(trusted_sig) | .created_at) | max // "") as $signed
   | (if $signed > $since then $signed else $since end) as $cutoff
-  | ($all | map(select(is_signed) | . + {signature: sig_kind})) as $sg
+  | ($all | map(select(trusted_sig) | . + {signature: sig_kind})) as $sg
   | "checked_at=\($checked)", "cutoff=\($cutoff)",
     (if $anchor == 1 then
        "anchor=\($sg | map(select(.created_at == $signed)) | last | if . == null then "" else pub | tojson end)",
