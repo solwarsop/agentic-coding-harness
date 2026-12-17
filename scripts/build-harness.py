@@ -35,6 +35,10 @@ NON_EXECUTABLE_SCRIPTS = {"lib-gh-helpers.sh"}
 
 ALL_TARGETS = ["claude", "opencode"]
 
+DIST_GITIGNORE = (
+    ".DS_Store\n**/*.local.*\n**/agent-memory/**\n**/worktrees/**\n*.lock\n"
+)
+
 PARTIAL_RE = re.compile(r"^\{\{>\s*([a-z0-9-]+)\s*\}\}$", re.MULTILINE)
 UNEXPANDED_RE = re.compile(r"\{\{[^{}\n]+\}\}")
 
@@ -451,6 +455,18 @@ def format_opencode_frontmatter(
     return "\n".join(lines) + "\n"
 
 
+def _reset_target_dir(target_dir: Path) -> None:
+    wt = target_dir / "worktrees"
+    if wt.is_symlink() or (wt.is_dir() and any(wt.iterdir())):
+        raise ValueError(
+            f"{wt} contains active worktrees (or is a symlink); "
+            "run `git worktree remove` on active worktrees before rebuilding"
+        )
+    if target_dir.exists():
+        shutil.rmtree(target_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+
 def build_claude_target(
     harness: dict[str, Any],
     agents: list[tuple[str, dict[str, Any], str]],
@@ -466,9 +482,7 @@ def build_claude_target(
         raise ValueError(f"invalid claude profile: {profile_name}")
     agents = agents_for_target(agents, "claude")
 
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    _reset_target_dir(out_dir)
 
     # 1. settings.json
     allow_rules = [
@@ -533,8 +547,9 @@ def build_claude_target(
         hooks_out / "boundaries.json", build_boundaries_json(harness, agents, "claude")
     )
 
-    # 5. scripts/*.sh
+    # 5. scripts/*.sh + .gitignore
     copy_runtime_scripts(scripts_dir, out_dir / "scripts")
+    (out_dir / ".gitignore").write_text(DIST_GITIGNORE, encoding="utf-8")
 
 
 def build_opencode_target(
@@ -552,9 +567,7 @@ def build_opencode_target(
         raise ValueError(f"invalid opencode profile: {profile_name}")
     agents = agents_for_target(agents, "opencode")
 
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    _reset_target_dir(out_dir)
 
     colors: dict[str, str] = harness["colors"]
 
@@ -678,8 +691,9 @@ def build_opencode_target(
         for f in sorted(sidebar_src.glob(ext)):
             shutil.copyfile(f, sidebar_dst / f.name)
 
-    # 5. scripts/*.sh
+    # 5. scripts/*.sh + .gitignore
     copy_runtime_scripts(scripts_dir, out_dir / "scripts")
+    (out_dir / ".gitignore").write_text(DIST_GITIGNORE, encoding="utf-8")
 
 
 def load_canonical_agents(agents_dir: Path) -> list[tuple[str, dict[str, Any], str]]:
