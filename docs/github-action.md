@@ -6,11 +6,23 @@ The `custom-agent-plan` skill has a CI mode compiled individually for each targe
 
 In CI, worktrees are skipped because the runner itself is disposable. Helper scripts (`tick-progress.sh`, `issue-meta.sh`, `pr-new-comments.sh`) run from the project root via `.opencode/scripts/<script>` (OpenCode) or `.claude/scripts/<script>` (Claude Code). Every script requires `jq` on `PATH` (pre-installed on GitHub-hosted `ubuntu-latest` runners).
 
+## Submodule layouts & CI build step
+
+- **Prebuilt target submodule (`.opencode` from `dist/opencode` or `.claude` from `dist/claude`):** Compiled artifacts are committed on the branch; `actions/checkout@v4` with `submodules: true` is sufficient.
+- **Single-submodule dual-harness mount (`agentic-coding-harness/` + per-entry `.claude/*` and `.opencode/*` symlinks):** Because `agentic-coding-harness/dist/` is gitignored, the committed `.claude/*` and `.opencode/*` symlinks dangle on fresh CI checkouts until `dist/` is compiled. Add a build step immediately after checkout (and after `gh pr checkout` when switching to a PR branch):
+
+```yaml
+      - name: Build harness targets
+        run: python3 agentic-coding-harness/scripts/build-harness.py
+```
+
+Pass `--target` (`opencode` or `claude`) or `--opencode-profile` (`gemini-vertex` or `model-agnostic`) to match your host repo's configuration. `build-harness.py` uses Python 3 stdlib only (no dependencies to install).
+
 ---
 
-## 1. OpenCode V2 + Google Gemini (`.opencode` submodule)
+## 1. OpenCode V2 + Google Gemini (`.opencode` submodule or `agentic-coding-harness/`)
 
-Mount the `dist/opencode` branch at `.opencode` in your host repository (checked out with `submodules: true`):
+Mount the `dist/opencode` branch at `.opencode` (or mount `agentic-coding-harness/` with per-entry `.opencode/*` symlinks and the CI build step above) in your host repository (checked out with `submodules: true`):
 
 ```bash
 git submodule add -b dist/opencode https://github.com/solwarsop/agentic-coding-harness.git .opencode
@@ -75,6 +87,10 @@ jobs:
           PR_NUM="${{ github.event.issue.number || github.event.pull_request.number }}"
           gh pr checkout "$PR_NUM"
 
+      # Required when using the agentic-coding-harness/ submodule + per-entry symlink layout:
+      # - name: Build harness targets
+      #   run: python3 agentic-coding-harness/scripts/build-harness.py --target opencode
+
       - name: Install OpenCode V2 CLI
         run: npm install --global @opencode/cli
 
@@ -108,6 +124,10 @@ For enterprise Google Cloud setups without static API keys, authenticate with `g
           submodules: true
           fetch-depth: 0
 
+      # Required when using the agentic-coding-harness/ submodule + per-entry symlink layout:
+      # - name: Build harness targets
+      #   run: python3 agentic-coding-harness/scripts/build-harness.py --target opencode --opencode-profile gemini-vertex
+
       - name: Authenticate to Google Cloud (Vertex AI ADC)
         uses: google-github-actions/auth@v2
         with:
@@ -132,13 +152,13 @@ For enterprise Google Cloud setups without static API keys, authenticate with `g
 
 ### Option C: Provider-Agnostic Execution (`model-agnostic` profile)
 
-When using OpenCode with models from other providers (Anthropic, OpenAI, local Ollama, etc.) or when you want all subagents to inherit the session model selected at runtime, build or distribute `.opencode` using `--opencode-profile model-agnostic`:
+When using OpenCode with models from other providers (Anthropic, OpenAI, local Ollama, etc.) or when you want all subagents to inherit the session model selected at runtime, build `.opencode` using `--opencode-profile model-agnostic`:
 
 ```bash
-python3 scripts/build-harness.py --opencode-profile model-agnostic
+python3 agentic-coding-harness/scripts/build-harness.py --opencode-profile model-agnostic
 ```
 
-In the resulting `opencode.jsonc`, per-agent `model` assignments are omitted. In CI, pass `--model <provider>/<model>` directly to `opencode run`:
+(In the `agentic-coding-harness/` submodule layout, run that command in your CI build step before `opencode run`.) In the resulting `opencode.jsonc`, per-agent `model` assignments are omitted. In CI, pass `--model <provider>/<model>` directly to `opencode run`:
 
 ```yaml
       - name: Run OpenCode with Custom / Inherited Model
@@ -155,9 +175,9 @@ In the resulting `opencode.jsonc`, per-agent `model` assignments are omitted. In
 
 ---
 
-## 2. Claude Code GitHub Action (`.claude` submodule)
+## 2. Claude Code GitHub Action (`.claude` submodule or `agentic-coding-harness/`)
 
-Mount the `dist/claude` branch at `.claude` in your host repository:
+Mount the `dist/claude` branch at `.claude` (or mount `agentic-coding-harness/` with per-entry `.claude/*` symlinks and the CI build step above) in your host repository:
 
 ```bash
 git submodule add -b dist/claude https://github.com/solwarsop/agentic-coding-harness.git .claude
@@ -193,6 +213,10 @@ steps:
   - uses: actions/checkout@v4
     with:
       submodules: true
+
+  # Required when using the agentic-coding-harness/ submodule + per-entry symlink layout:
+  # - name: Build harness targets
+  #   run: python3 agentic-coding-harness/scripts/build-harness.py --target claude
 
   - uses: anthropics/claude-code-action@v1
     with:

@@ -12,9 +12,11 @@ and helper scripts—compiled deterministically from a single canonical source
 2. **Claude Code (`.claude/`)** — full backward compatibility with Anthropic's
    Claude Code CLI and `anthropics/claude-code-action@v1`.
 
-Host repositories mount whichever target they use (or both) as a standard git
-submodule from the automated `dist/opencode` or `dist/claude` distribution
-branches—no build step required in consuming repos.
+Host repositories can consume the harness in either of two ways: mount the repo
+once at `agentic-coding-harness/` and link `.claude/` and `.opencode/` with
+`scripts/link-harness.py`, or mount the automated `dist/opencode` or
+`dist/claude` distribution branches directly as submodules (no build step
+required).
 
 ## Architecture & Layout
 
@@ -31,6 +33,7 @@ src/
         └── subagent-sidebar/{index,model,tui}.tsx   # OpenCode TUI subagent sidebar plugin
 scripts/
 ├── build-harness.py                     # Deterministic compiler (Python 3 stdlib only, zero pip deps)
+├── link-harness.py                      # Build & link per-entry .claude/ and .opencode/ symlinks
 ├── check-prompt-invariants.sh           # Multi-target prompt invariant & cross-target leak checker
 ├── prompt-ab-test.sh                    # Dual-runner (--runner opencode|claude) A/B evaluation suite
 ├── tick-progress.sh                     # Shared runtime script (copied into both dist targets)
@@ -110,10 +113,93 @@ liaison is a normal assistant with its full tool set.
 
 ## Adding this repo as a submodule
 
-CI publishes root-flattened compiled trees to `dist/opencode` and `dist/claude`
-on every push to `main`.
+Host projects can consume the harness either as a single `agentic-coding-harness/`
+submodule (supporting both harnesses and custom model profiles) or via the
+prebuilt `dist/opencode` and `dist/claude` distribution branches.
 
-### For OpenCode + Gemini projects
+### Mode A: Single-submodule dual-harness mount (`agentic-coding-harness/`)
+
+Use this layout when a host repository runs both OpenCode and Claude Code, or
+needs a non-default `--opencode-profile` (`gemini-vertex` or `model-agnostic`):
+
+```bash
+git submodule add https://github.com/solwarsop/agentic-coding-harness.git agentic-coding-harness
+python3 agentic-coding-harness/scripts/link-harness.py
+```
+
+`scripts/link-harness.py` builds `agentic-coding-harness/dist/{claude,opencode}`
+and creates real `.claude/` and `.opencode/` directories containing relative
+per-entry symlinks into `../agentic-coding-harness/dist/<target>/<entry>`. Real
+directories are used instead of single `.claude` / `.opencode` directory
+symlinks because Claude Code refuses `EnterWorktree` when `.claude` or
+`.claude/worktrees` is a symlink. Dotfiles such as `.gitignore` are skipped,
+existing `worktrees/` and `*.local.*` files are preserved, and stale symlinks
+pointing into `dist/<target>/` are pruned.
+
+Available `scripts/link-harness.py` flags:
+
+- `--target {both,claude,opencode}` — target(s) to build and link (default: `both`)
+- `--claude-profile` — model profile for `dist/claude` (default: `claude-anthropic`)
+- `--opencode-profile` — model profile for `dist/opencode` (default: `gemini-api`; e.g. `gemini-vertex`, `model-agnostic`)
+- `--out-dir` — compiled `dist` directory (default: `<harness-root>/dist`)
+- `--project-dir` — host repository root to link into (default: cwd)
+- `--no-build` — skip running `scripts/build-harness.py` before linking
+
+Add these rules to the host repository's `.gitignore` so worktrees and local
+overrides stay untracked (and commit the `.claude/` and `.opencode/` symlinks):
+
+```gitignore
+.claude/worktrees/
+.opencode/worktrees/
+**/*.local.*
+```
+
+Windows clones need `core.symlinks=true` (`git clone -c core.symlinks=true <url>`).
+
+After `git submodule update`, re-run `link-harness.py` so any added or removed
+dist entries are synced:
+
+```bash
+git submodule update --remote agentic-coding-harness
+python3 agentic-coding-harness/scripts/link-harness.py
+git add agentic-coding-harness .claude .opencode
+git commit -m "Update agentic-coding-harness submodule"
+```
+
+Because `agentic-coding-harness/dist/` is gitignored inside the submodule, run
+`python3 agentic-coding-harness/scripts/build-harness.py` (with the matching
+`--target` / `--opencode-profile` flags, or `link-harness.py`) after a fresh
+clone (`git clone --recurse-submodules` or `git submodule update --init --recursive`)
+and in GitHub Actions workflows (see `docs/github-action.md`).
+
+#### Migrating from legacy single-directory symlinks
+
+If an existing host repo has `.claude -> agentic-coding-harness/dist/claude` or
+`.opencode -> agentic-coding-harness/dist/opencode`, `link-harness.py` migrates
+them in place to real directories with per-entry symlinks. Both
+`link-harness.py` and `build-harness.py` enforce a **fail-closed live-worktree
+guard**: they abort if `dist/<target>/worktrees` or a legacy symlink's
+`worktrees/` directory is non-empty or a symlink (since rebuilding deletes
+`dist/<target>/`), if `.claude/worktrees` or `.opencode/worktrees` is a symlink,
+or if an entry path already exists as a real file or directory. Before
+migrating, remove any active worktrees:
+
+```bash
+git worktree list
+git worktree remove <path>
+git worktree prune
+python3 agentic-coding-harness/scripts/link-harness.py
+```
+
+### Mode B: Prebuilt single-target submodule (`dist/opencode` or `dist/claude`)
+
+CI publishes root-flattened compiled trees to `dist/opencode` and `dist/claude`
+on every push to `main`—no build step required in consuming repos. Each
+`dist/<target>` branch includes a generated `.gitignore` (ignoring `.DS_Store`,
+`**/*.local.*`, `**/agent-memory/**`, `**/worktrees/**`, and `*.lock`) so
+worktrees and local overrides inside `.opencode/` or `.claude/` stay untracked.
+
+#### For OpenCode + Gemini projects
 
 ```bash
 git submodule add -b dist/opencode https://github.com/solwarsop/agentic-coding-harness.git .opencode
@@ -138,14 +224,14 @@ TUI sidebar. Host projects can toggle or disable this plugin in their
 `opencode.jsonc` by adding `"-subagent-sidebar"` (or `"-./plugins/subagent-sidebar"`)
 to their `plugins` list.
 
-### For Claude Code projects
+#### For Claude Code projects
 
 ```bash
 git submodule add -b dist/claude https://github.com/solwarsop/agentic-coding-harness.git .claude
 git commit -m "Add agentic-coding-harness as .claude submodule"
 ```
 
-### Cloning & updating a host repo
+#### Cloning & updating a single-target host repo
 
 Clone with submodules:
 
@@ -182,6 +268,7 @@ bash scripts/check-prompt-invariants.sh
 bash tests/pr-new-comments.test.sh
 bash tests/delete-pushed-branch.test.sh
 bash tests/harness-layout.test.sh
+bash tests/link-harness.test.sh
 bash tests/enforce-boundaries.test.sh
 bash tests/subagent-sidebar.test.sh
 bash tests/tick-progress.test.sh
