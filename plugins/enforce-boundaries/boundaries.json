@@ -1,0 +1,212 @@
+{
+  "harness_dir": ".opencode",
+  "worktree_marker": "/.opencode/worktrees/",
+  "agent_memory_prefix": ".opencode/agent-memory/",
+  "path_classes": {
+    "docs": {
+      "directories": [
+        "docs"
+      ],
+      "basenames": [
+        "README.md"
+      ],
+      "exclude_directories": [
+        "plans"
+      ]
+    },
+    "plans": {
+      "directories": [
+        "plans"
+      ],
+      "basenames": [
+        "CLAUDE.md",
+        "AGENTS.md"
+      ]
+    },
+    "markdown": {
+      "extensions": [
+        ".md"
+      ]
+    },
+    "scratch": {
+      "prefixes": [
+        "/tmp/",
+        "/private/tmp/"
+      ],
+      "include_tmpdir": true
+    }
+  },
+  "shell_guards": {
+    "mutating_substrings": [
+      "git commit",
+      "git add",
+      "git push",
+      "git reset",
+      "git clean",
+      "git apply",
+      "sed -i",
+      "perl -i",
+      "tee "
+    ],
+    "mutating_tokens": [
+      "rm",
+      "mv",
+      "cp",
+      "touch",
+      "mkdir",
+      "rmdir",
+      "chmod",
+      "chown",
+      "truncate"
+    ],
+    "source_read_commands": [
+      "cat",
+      "head",
+      "tail",
+      "less",
+      "more",
+      "bat",
+      "nl",
+      "grep",
+      "egrep",
+      "fgrep",
+      "rg",
+      "sed",
+      "awk"
+    ]
+  },
+  "worktree_coordinator": {
+    "allow_write_classes": [
+      "docs",
+      "plans"
+    ],
+    "deny_message": "The liaison and any agent without its own boundaries rule must not edit source inside a task worktree (e.g. custom-agent-plan) — dispatch project-orchestrator/senior-engineer instead. A scratch file outside the worktree (e.g. under /tmp, for staging a gh --body-file) is unaffected by this rule."
+  },
+  "denied_subagents": [
+    "general",
+    "explore"
+  ],
+  "primary_agents": [
+    "build",
+    "liaison"
+  ],
+  "agents": {
+    "code-reviewer": {
+      "read": "all",
+      "write": "none",
+      "write_outside_repo": false,
+      "shell": "readonly",
+      "web": false,
+      "subagents": [],
+      "messages": {
+        "write": "code-reviewer is read-only (.opencode/agents/code-reviewer.md) — it must not modify any file. Dispatch senior-engineer for code changes.",
+        "shell": "code-reviewer is read-only — it must not run mutating commands (.opencode/agents/code-reviewer.md).",
+        "web": "code-reviewer has no web access — dispatch web-researcher instead."
+      }
+    },
+    "junior-engineer": {
+      "read": "all",
+      "write": "none",
+      "write_outside_repo": false,
+      "shell": "readonly",
+      "web": false,
+      "subagents": [],
+      "messages": {
+        "write": "junior-engineer is read-only (.opencode/agents/junior-engineer.md) — it must not modify any file. Dispatch senior-engineer for code changes.",
+        "shell": "junior-engineer is read-only — it must not run mutating commands (.opencode/agents/junior-engineer.md).",
+        "web": "junior-engineer has no web access — dispatch web-researcher instead."
+      }
+    },
+    "liaison": {
+      "read": [
+        "markdown",
+        "docs",
+        "plans"
+      ],
+      "write": [],
+      "write_outside_repo": true,
+      "shell": "orchestrator",
+      "web": false,
+      "subagents": [
+        "project-orchestrator",
+        "senior-engineer",
+        "code-reviewer",
+        "technical-writer"
+      ],
+      "messages": {
+        "read": "liaison must not read source directly (.opencode/agents/liaison.md) — it reads Markdown, docs/, and plans/ only. Dispatch project-orchestrator and work from its summary.",
+        "write": "liaison must not modify repository files — dispatch senior-engineer for code changes. Scratch files outside the repository (e.g. under /tmp) are unaffected.",
+        "shell": "liaison must not read or mutate source files via shell (.opencode/agents/liaison.md) — dispatch project-orchestrator to read source or senior-engineer for code changes.",
+        "web": "liaison has no web access — dispatch project-orchestrator instead."
+      },
+      "skill_scoped": true
+    },
+    "project-orchestrator": {
+      "read": [
+        "markdown",
+        "docs",
+        "plans"
+      ],
+      "write": [
+        "plans"
+      ],
+      "write_outside_repo": true,
+      "shell": "orchestrator",
+      "web": false,
+      "subagents": [
+        "junior-engineer",
+        "web-researcher",
+        "senior-engineer",
+        "code-reviewer",
+        "technical-writer"
+      ],
+      "messages": {
+        "read": "project-orchestrator must not read source directly (.opencode/agents/project-orchestrator.md) — it reads Markdown, docs/, and plans/ only. Dispatch junior-engineer and work from its summary.",
+        "write": "project-orchestrator must not modify source directly — only plans/ and AGENTS.md (or CLAUDE.md) are writable here. Dispatch senior-engineer for code changes.",
+        "shell": "project-orchestrator must not read or mutate source files via shell (.opencode/agents/project-orchestrator.md) — dispatch junior-engineer to read source or senior-engineer for code changes.",
+        "web": "project-orchestrator has no web access — dispatch web-researcher instead."
+      }
+    },
+    "senior-engineer": {
+      "read": "all",
+      "write": [
+        "code"
+      ],
+      "write_outside_repo": true,
+      "shell": "standard",
+      "web": true,
+      "subagents": [],
+      "messages": {
+        "write": "senior-engineer must not touch README.md, docs/, plans/, or AGENTS.md (or CLAUDE.md) (at any depth) — that's project-orchestrator/technical-writer's job."
+      }
+    },
+    "technical-writer": {
+      "read": "all",
+      "write": [
+        "docs"
+      ],
+      "write_outside_repo": false,
+      "shell": "readonly",
+      "web": false,
+      "subagents": [],
+      "messages": {
+        "write": "technical-writer only touches documentation files (README.md at any depth, docs/) — not source, tests, or plans.",
+        "shell": "technical-writer is read-only — it must not run mutating commands (.opencode/agents/technical-writer.md).",
+        "web": "technical-writer has no web access — dispatch web-researcher instead."
+      }
+    },
+    "web-researcher": {
+      "read": "none",
+      "write": "none",
+      "write_outside_repo": false,
+      "shell": "none",
+      "web": true,
+      "subagents": [],
+      "messages": {
+        "read": "web-researcher is web-only (.opencode/agents/web-researcher.md) — it must not read files, run commands, or modify anything. Dispatch junior-engineer to read source or senior-engineer for changes.",
+        "write": "web-researcher is web-only (.opencode/agents/web-researcher.md) — it must not read files, run commands, or modify anything. Dispatch junior-engineer to read source or senior-engineer for changes.",
+        "shell": "web-researcher is web-only (.opencode/agents/web-researcher.md) — it must not read files, run commands, or modify anything. Dispatch junior-engineer to read source or senior-engineer for changes."
+      }
+    }
+  }
+}
