@@ -1,6 +1,6 @@
 # Running the Harness in GitHub Actions (OpenCode + Gemini & Claude Code)
 
-The `custom-agent-plan` skill has a CI mode compiled individually for each target (`dist/opencode/skills/custom-agent-plan/SKILL.md` and `dist/claude/skills/custom-agent-plan/SKILL.md`). Each mention (`@agent` for OpenCode or `@claude` for Claude Code) or `workflow_dispatch` run executes as a single ephemeral job; state lives in the PR thread via `**🤖 Agent — <Kind>**` signed comments, so the skill re-derives its phase on every run.
+The `custom-agent-plan` skill has a CI mode compiled individually for each target (`dist/opencode/skills/custom-agent-plan/SKILL.md` and `dist/claude/skills/custom-agent-plan/SKILL.md`). Each mention (`@agent` for OpenCode or `@claude` for Claude Code) or `workflow_dispatch` run executes as a single ephemeral job; state lives in the PR thread via `**🤖 Agent — <Kind>**` signed comments, so the skill re-derives its phase on every run. The phase is read with `pr-new-comments.sh --anchor`, which reports the newest signed comment from a trusted author (a bot, or an OWNER, MEMBER or COLLABORATOR) as `anchor=`, the newest Progress comment as `progress=`, and any human replies posted after the anchor as item lines. Signed comments from other authors are ignored.
 
 ## Helper script paths
 
