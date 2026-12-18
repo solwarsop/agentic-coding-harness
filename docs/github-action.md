@@ -1,5 +1,20 @@
 # Running the Harness in GitHub Actions (OpenCode + Gemini & Claude Code)
 
+Workflow setup for running the custom-agent-plan CI mode in GitHub Actions under OpenCode with Gemini and under Claude Code, including helper script paths and submodule build steps.
+
+## Contents
+
+- Helper script paths
+- Submodule layouts & CI build step
+- 1. OpenCode V2 + Google Gemini (`.opencode` submodule or `agentic-coding-harness/`)
+  - Starting sessions
+  - Option A: Gemini Developer API (`GEMINI_API_KEY`, default `gemini-api` profile)
+  - Option B: Keyless Vertex AI via Workload Identity Federation (`gemini-vertex` profile)
+  - Option C: Provider-Agnostic Execution (`model-agnostic` profile)
+- 2. Claude Code GitHub Action (`.claude` submodule or `agentic-coding-harness/`)
+  - Starting sessions
+  - Workflow configuration (apply manually; Claude cannot edit `.github/workflows`)
+
 The `custom-agent-plan` skill has a CI mode compiled individually for each target (`dist/opencode/skills/custom-agent-plan/SKILL.md` and `dist/claude/skills/custom-agent-plan/SKILL.md`). Each mention (`@agent` for OpenCode or `@claude` for Claude Code) or `workflow_dispatch` run executes as a single ephemeral job; state lives in the PR thread via `**🤖 Agent — <Kind>**` signed comments, so the skill re-derives its phase on every run. The phase is read with `pr-new-comments.sh --anchor`, which reports the newest signed comment from a trusted author (a bot, or an OWNER, MEMBER or COLLABORATOR) as `anchor=`, the newest Progress comment as `progress=`, and any human replies posted after the anchor as item lines. Signed comments from other authors are ignored.
 
 ## Helper script paths

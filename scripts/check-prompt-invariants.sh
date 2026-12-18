@@ -337,6 +337,27 @@ done
 
 check docs/github-action.md 'Helper script paths'
 
+# 4. Markdown structure: summary line and Contents (tracked prose outside
+# src/ and tests/, plus every compiled dist Markdown file).
+md_files=()
+while IFS= read -r f; do
+  case "$f" in src/* | tests/*) ;; *) md_files+=("$root/$f") ;; esac
+done < <(git -C "$root" ls-files '*.md')
+while IFS= read -r f; do
+  md_files+=("$f")
+done < <(find "$root/dist/claude" "$root/dist/opencode" -type f -name '*.md' | sort)
+if ! "$root/scripts/check-md-structure.sh" "${md_files[@]}"; then
+  missing=1
+fi
+
+for tgt in claude opencode; do
+  for doc in skills/custom-agent-plan/SKILL.md agents/technical-writer.md \
+    agents/project-orchestrator.md agents/senior-engineer.md agents/code-reviewer.md; do
+    check "dist/$tgt/$doc" 'Table-of-contents convention'
+  done
+done
+check dist/claude/skills/custom-agent-plan/SKILL.md '## Table-of-contents convention' '## Contents'
+
 if [ "$missing" -ne 0 ]; then
   exit 1
 fi

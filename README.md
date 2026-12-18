@@ -1,5 +1,19 @@
 # Sol's Agentic Coding Harness
 
+Model- and harness-agnostic agent prompts, a planning skill and helper scripts, compiled from one canonical source into OpenCode V2 and Claude Code formats.
+
+## Contents
+
+- Architecture & Layout
+  - Model Tiers & Profiles (`src/harness.json`)
+- Agent role boundaries
+- Adding this repo as a submodule
+  - Mode A: Single-submodule dual-harness mount (`agentic-coding-harness/`)
+  - Mode B: Prebuilt single-target submodule (`dist/opencode` or `dist/claude`)
+- Developing & building locally
+- Working on this repo itself
+- Dual-runner A/B prompt testing (`scripts/prompt-ab-test.sh`)
+
 Model- and harness-agnostic agentic coding configuration—custom subagents, the
 `custom-agent-plan` planning/review skill, technical role-boundary enforcement,
 and helper scripts—compiled deterministically from a single canonical source
@@ -35,6 +49,7 @@ scripts/
 ├── build-harness.py                     # Deterministic compiler (Python 3 stdlib only, zero pip deps)
 ├── link-harness.py                      # Build & link per-entry .claude/ and .opencode/ symlinks
 ├── check-prompt-invariants.sh           # Multi-target prompt invariant & cross-target leak checker
+├── check-md-structure.sh                # Markdown summary-line and Contents checker (repo-only)
 ├── prompt-ab-test.sh                    # Dual-runner (--runner opencode|claude) A/B evaluation suite
 ├── tick-progress.sh                     # Shared runtime script (copied into both dist targets)
 ├── issue-meta.sh                        # Shared runtime script (Issue Types, native fields, sub-issues)
@@ -273,6 +288,8 @@ bash tests/enforce-boundaries.test.sh
 bash tests/subagent-sidebar.test.sh
 bash tests/tick-progress.test.sh
 ```
+
+`scripts/check-prompt-invariants.sh` also enforces the Markdown documentation convention: every Markdown document opens with a one-line summary, and documents over 100 lines or 10,000 bytes also carry a Contents list matching their headings.
 
 ## Working on this repo itself
 

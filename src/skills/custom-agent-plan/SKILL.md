@@ -3,6 +3,33 @@ name: custom-agent-plan
 description: "Planning and implementation workflow: branch + draft PR, orchestrator planning, PR-comment approval gate, progress checklist, severity-tiered code review with a 4-pass cap, classified GitHub follow-up issues (a parent per file/theme with one sub-issue per finding), and post-completion follow-up. Every plan, deviation and decision is a signed PR comment."
 ---
 
+Planned, PR-gated workflow for code changes: draft PR, orchestrator plan, approval gate, progress checklist, tiered review and follow-up issues.
+
+## Contents
+
+- Roles
+- Signing convention
+- Scratch directory
+- Reference convention
+- File-length convention
+- Table-of-contents convention
+- Body-file convention
+- Worktree convention
+- Helper script paths
+- Pre-post comment check
+- Wait gate
+- GitHub issue classification convention
+- Progress comment convention
+- CI mode (GitHub Actions)
+- Phase 0: Start work — branch, push, draft PR
+- Phase 1: Orchestrator planning
+- Phase 1.5: Approach fork — decision gate (only when the orchestrator flags one)
+- Phase 2: Post the plan — PR-comment approval gate
+- Phase 3: Implementation
+- Deviation rule
+- Phase 4: Wrap-up
+- Phase 5: Post-completion follow-up
+
 Run the planning and implementation workflow for the user's task. Follow the phases in order and do not skip the approval gate. **This repo's PR thread is the permanent record of what the agent proposed and what the user approved** — every plan, revision and deviation is a signed PR comment, not just said in chat, and never copied into `plans/OPEN_WORK.md` (which holds only what's still open; a standalone `plans/` document for a large multi-phase effort holds the phased plan, not the approval narrative). Docstrings and comments written in Phase 3 describe current behaviour only; decision history stays in the PR thread.
 
 ## Roles
@@ -34,6 +61,14 @@ Applies to code files (source, scripts, tests); Markdown/prompts, generated, ven
 - **Guideline.** Follow the host `{{INSTRUCTIONS_FILE}}`'s file-length guidance if it has any; otherwise a hand-written code file over about 500 lines is a signal to split along responsibility lines. It is overridable, not a hard limit.
 - **Estimates.** The plan gives an estimated resulting line count for every code file it creates or modifies (current count plus expected change for modified files).
 - **Overrun.** A file overruns when its actual lines exceed the estimate by more than 50% and by at least 100 lines, or when a file estimated under the guideline ends up over it. A file with no estimate is checked against the guideline only, and only if this PR created or grew it. Undershoots are ignored.
+
+## Table-of-contents convention
+
+Applies to Markdown prose: agent and skill prompts, `README.md`, `docs/`, `plans/`. Code files, `src/partials/` fragments, test fixtures, generated `dist/` output and templates copied verbatim elsewhere are exempt.
+
+- **Summary line.** The first content line after any YAML frontmatter and optional `# Title` is one plain-text line of at most 300 bytes, followed by a blank line (not a heading, list, quote, table or code).
+- **Contents.** When the body (excluding frontmatter) exceeds 100 lines or 10,000 bytes, a `## Contents` heading follows the summary line. It lists one `- <heading text>` per `##` heading and one indented `  - <heading text>` per `###` heading, verbatim and in order. Headings inside code fences are ignored; use plain text, no anchor links; `## Contents` itself is not listed.
+- **Upkeep.** Whoever adds, renames or removes a heading updates Contents in the same change. In the harness repo itself, `scripts/check-prompt-invariants.sh` enforces this.
 
 ## Body-file convention
 
