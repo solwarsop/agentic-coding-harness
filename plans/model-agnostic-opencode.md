@@ -1,5 +1,32 @@
 # Dual-Target Model-Agnostic Harness Plan (`src/` → Claude Code & OpenCode / Gemini)
 
+Plan to compile one canonical, model-agnostic src/ definition into both Claude Code (.claude) and OpenCode/Gemini (.opencode) harness targets, with shared boundaries, model profiles, dist branches and a dual-runner A/B suite.
+
+## Contents
+
+- Goal
+- High-Level Architecture
+- Current Coupling Inventory (Why Compilation Is Needed)
+- Canonical Source Design (`src/`)
+  - 1. Repository Layout on `main`
+  - 2. Canonical Manifest (`src/harness.json`)
+  - 3. Canonical Agent Frontmatter (`src/agents/<name>.md`)
+  - 4. Template Tokens & Named Partials
+- Compiler Translation Matrix (`scripts/build-harness.py`)
+- Distribution & Submodule Consumption Model
+  - Primary Distribution: Automated Target Branches (`dist/claude` & `dist/opencode`)
+  - Local Development Inside This Repository
+- Phased Implementation Roadmap
+  - Phase 1: Canonical Manifest & Build Script Foundation
+  - Phase 2: Decouple Signatures, Prompts & Partials (`src/agents/`, `src/skills/`, `src/partials/`)
+  - Phase 3: Shared `boundaries.json` & Dual Runtime Adapters
+  - Phase 4: OpenCode V2 + Gemini Configuration (`opencode.jsonc`)
+  - Phase 5: Multi-Target Prompt Invariant Checker (`scripts/check-prompt-invariants.sh`)
+  - Phase 6: Dual-Runner A/B Evaluation Suite (`scripts/prompt-ab-test.sh` & `tests/prompt-ab/`)
+  - Phase 7: CI Workflows, Distribution Branches & Documentation
+- Gemini-on-OpenCode Operational Notes
+- Verification Checklist
+
 ## Goal
 
 Refactor `agentic-coding-harness` around a **canonical, model- and harness-agnostic source interface (`src/`)** that compiles via a deterministic build script into **both** native harness formats:
